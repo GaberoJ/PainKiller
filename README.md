@@ -7,8 +7,8 @@ Roguelike-игра с 2D-графикой, где врагами управля�
 
 ```mermaid
 graph LR
-    agent-runner -->|MCP over SSE (tools/list, tools/call)| mcp-server
-    mcp-server -->|HTTP (REST)| game-service
+    agent-runner -->|MCP over SSE: tools/list, tools/call| mcp-server
+    mcp-server -->|HTTP REST| game-servi
 ```
 
 **Границы ответственности:**  

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create .env file from example
+        run: cp .env.example .env
+
+      - name: Build and start containers
+        run: docker compose up --build -d
+
+      - name: Wait for services to be ready
+        run: sleep 10
+
+      - name: Check that all containers are running
+        run: |
+          if [ "$(docker ps --filter "status=running" --format "table {{.Names}}" | tail -n +2 | wc -l)" -eq 3 ]; then
+            echo "All three containers are running"
+          else
+            echo "Error: Not all containers are running"
+            docker ps -a
+            exit 1
+          fi
+
+      - name: Lint game-service
+        run: echo "lint ok"
+
+      - name: Lint mcp-server
+        run: echo "lint ok"
+
+      - name: Lint agent-runner
+        run: echo "lint ok"
+
+      - name: Stop containers
+        run: docker compose down

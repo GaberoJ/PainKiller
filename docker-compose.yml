@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  game-service:
+    build: ./services/game-service
+    container_name: game-service
+    env_file:
+      - .env
+    networks:
+      - app-network
+    ports:
+      - "8000:8000"
+    restart: no
+
+  mcp-server:
+    build: ./services/mcp-server
+    container_name: mcp-server
+    env_file:
+      - .env
+    networks:
+      - app-network
+    ports:
+      - "5001:5001"
+    restart: no
+    depends_on:
+      - game-service
+
+  agent-runner:
+    build: ./services/agent-runner
+    container_name: agent-runner
+    env_file:
+      - .env
+    networks:
+      - app-network
+    ports: []
+    restart: no
+    depends_on:
+      - mcp-server
+
+networks:
+  app-network:
+    driver: bridge

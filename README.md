@@ -56,4 +56,4 @@ Agent-runner не публикует порты.
 
 ## Ссылка на MCP-контракт
 
-[MCP Contract](docs/mcp-contract.md)
+[MCP Contract](docs/mcp_contract.md)

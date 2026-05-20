@@ -73,6 +73,11 @@ async def main():
 
     await mcp_client.close()
 
+    logger.info("Agent finished work")
+
+    while True:
+        await asyncio.sleep(3600)
+
 
 if __name__ == "__main__":
     asyncio.run(main())

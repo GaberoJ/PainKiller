@@ -1,8 +1,10 @@
 import json
+import httpx
 import logging
 from typing import Any, Dict, Optional
 from src.tools import get_tools
 from src.game_client import GameClient
+
 
 logger = logging.getLogger(__name__)
 
@@ -51,24 +53,49 @@ class MCPHandler:
 
         try:
             if tool_name == "get_player_state":
-                result = await self.game_client.get_player_state()
+                state = await self.game_client.get_state()
+                result = state.get("player", {})
+                
+            elif tool_name == "get_map":
+                state = await self.game_client.get_state()
+                result = {
+                    "map": state.get("map", {}),
+                    "mobs": state.get("mobs", []),
+                    "items": state.get("items", [])
+                }
+                
             elif tool_name == "move_player":
                 direction = arguments.get("direction")
                 if not direction or direction not in ["up", "down", "left", "right"]:
                     return {"content": [{"type": "text", "text": f"Error: invalid direction '{direction}'"}], "isError": True}
                 result = await self.game_client.move_player(direction)
+                
             elif tool_name == "attack_mob":
                 mob_id = arguments.get("mob_id")
                 if mob_id is None:
                     return {"content": [{"type": "text", "text": "Error: missing mob_id"}], "isError": True}
                 result = await self.game_client.attack_mob(mob_id)
-            elif tool_name == "pick_item":
+                
+            elif tool_name == "use_skill":
+                skill_id = arguments.get("skill_id")
+                tx = arguments.get("target_x")
+                ty = arguments.get("target_y")
+                if None in (skill_id, tx, ty):
+                    return {"content": [{"type": "text", "text": "Error: missing skill_id, target_x, or target_y"}], "isError": True}
+                result = await self.game_client.use_skill(skill_id, tx, ty)
+                
+            elif tool_name == "use_item":
                 item_id = arguments.get("item_id")
                 if item_id is None:
                     return {"content": [{"type": "text", "text": "Error: missing item_id"}], "isError": True}
-                result = await self.game_client.pick_item(item_id)
-            elif tool_name == "get_map":
-                result = await self.game_client.get_map()
+                result = await self.game_client.use_item(item_id)
+                
+            elif tool_name == "defend":
+                result = await self.game_client.defend()
+                
+            elif tool_name == "skip_turn":
+                result = await self.game_client.skip_turn()
+                
             else:
                 return {"content": [{"type": "text", "text": f"Error: unknown tool '{tool_name}'"}], "isError": True}
 
@@ -77,6 +104,12 @@ class MCPHandler:
                 "isError": False
             }
 
+        except httpx.HTTPStatusError as e:
+            logger.error(f"Game service returned an error: {e}")
+            return {
+                "content": [{"type": "text", "text": f"Game Service Error: HTTP {e.response.status_code}"}],
+                "isError": True
+            }
         except Exception as e:
             logger.error(f"Tool call failed: {e}")
             return {

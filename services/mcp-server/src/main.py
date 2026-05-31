@@ -15,10 +15,9 @@ from src.game_client import GameClient
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Глобальное состояние
 game_client = None
 mcp_handler = None
-sessions = {}  # session_id -> queue (для SSE)
+sessions = {}
 
 
 @asynccontextmanager
@@ -45,7 +44,6 @@ async def sse_endpoint(request: Request):
 
     async def event_generator():
         try:
-            # Отправляем endpoint для POST /messages
             yield {
                 "event": "endpoint",
                 "data": f"/messages?sessionId={session_id}"
@@ -79,10 +77,8 @@ async def messages_endpoint(request: Request):
 
     logger.info(f"Received message for session {session_id}: {body.get('method')}")
 
-    # Обрабатываем запрос через MCPHandler
     response = await mcp_handler.handle_request(body)
 
-    # Отправляем ответ через SSE
     if session_id in sessions:
         await sessions[session_id].put({
             "event": "message",

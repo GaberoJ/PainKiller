@@ -1,10 +1,15 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from .state import state
-import uvicorn
+from typing import Optional
+from contextlib import asynccontextmanager
+from map_generator import reset_game_state
+from state import GameState
 
-
-app = FastAPI()
+game_state: Optional[GameState] = None
 
 
 class Direction(BaseModel):
@@ -19,44 +24,179 @@ class ItemId(BaseModel):
     item_id: int
 
 
+class SkillUse(BaseModel):
+    skill_id: int
+    target_x: int
+    target_y: int
+
+
+class ResetRequest(BaseModel):
+    seed: int = 42
+    difficulty: int = 1
+
+
+def get_state() -> GameState:
+    global game_state
+    if game_state is None:
+        game_state = reset_game_state()
+    return game_state
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global game_state
+    if game_state is None:
+        game_state = reset_game_state()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
 
+@app.get("/state")
+def get_full_state():
+    """Возвращает полное состояние игры для MCP и UI."""
+    state = get_state()
+    return state.to_dict()
+
+
 @app.get("/player")
 def get_player():
-    return state.get_player()
+    state = get_state()
+    if state.player is None:
+        raise HTTPException(status_code=404, detail="Player not initialized")
+    return state.player.to_dict()
+
+
+@app.get("/map")
+def get_map():
+    state = get_state()
+    if state.map is None:
+        raise HTTPException(status_code=404, detail="Map not initialized")
+    return {
+        "width": state.map.width,
+        "height": state.map.height,
+        "walls": state.map.walls,
+        "mobs": [mob.to_dict() for mob in state.mobs.values()],
+        "items": [item.to_dict() for item in state.items.values()]
+    }
 
 
 @app.post("/move")
 def move(d: Direction):
+    state = get_state()
+    if state.game_over:
+        raise HTTPException(status_code=400, detail="Game already over")
     try:
-        return state.move_player(d.direction)
+        result = state.move_player(d.direction)
+        if "error" in result:
+            raise HTTPException(status_code=400, detail=result["error"])
+        state.process_mob_turns()
+        state.advance_turn()
+        state.check_game_end()
+        return result
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/attack")
 def attack(m: MobId):
+    state = get_state()
+    if state.game_over:
+        raise HTTPException(status_code=400, detail="Game already over")
     try:
-        return state.attack_mob(m.mob_id)
+        result = state.attack_mob(m.mob_id)
+        if "error" in result:
+            raise HTTPException(status_code=400, detail=result["error"])
+        state.process_mob_turns()
+        state.advance_turn()
+        state.check_game_end()
+        return result
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
 
 @app.post("/pick")
 def pick(i: ItemId):
+    state = get_state()
+    if state.game_over:
+        raise HTTPException(status_code=400, detail="Game already over")
     try:
-        return state.pick_item(i.item_id)
+        result = state.use_item(i.item_id)
+        if "error" in result:
+            raise HTTPException(status_code=400, detail=result["error"])
+        state.process_mob_turns()
+        state.advance_turn()
+        state.check_game_end()
+        return result
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
 
-@app.get("/map")
-def get_map():
-    return state.get_map()
+@app.post("/action/defend")
+def action_defend():
+    state = get_state()
+    if state.game_over:
+        raise HTTPException(status_code=400, detail="Game already over")
+    result = state.defend()
+    state.process_mob_turns()
+    state.advance_turn()
+    state.check_game_end()
+    return result
+
+
+@app.post("/action/skip_turn")
+def action_skip_turn():
+    state = get_state()
+    if state.game_over:
+        raise HTTPException(status_code=400, detail="Game already over")
+    result = state.skip_turn()
+    state.process_mob_turns()
+    state.advance_turn()
+    state.check_game_end()
+    return result
+
+
+@app.post("/action/use_skill")
+def action_use_skill(s: SkillUse):
+    state = get_state()
+    if state.game_over:
+        raise HTTPException(status_code=400, detail="Game already over")
+    result = state.use_skill(s.skill_id, s.target_x, s.target_y)
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    state.process_mob_turns()
+    state.advance_turn()
+    state.check_game_end()
+    return result
+
+
+@app.post("/action/use_item")
+def action_use_item(i: ItemId):
+    state = get_state()
+    if state.game_over:
+        raise HTTPException(status_code=400, detail="Game already over")
+    result = state.use_item(i.item_id)
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    state.process_mob_turns()
+    state.advance_turn()
+    state.check_game_end()
+    return result
+
+
+@app.post("/reset")
+def reset(req: ResetRequest = ResetRequest()):
+    global game_state
+    game_state = reset_game_state(seed=req.seed, difficulty=req.difficulty)
+    return {"message": "Game reset", "seed": req.seed, "difficulty": req.difficulty}
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="localhost", port=8000)
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)

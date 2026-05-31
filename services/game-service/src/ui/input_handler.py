@@ -1,67 +1,151 @@
-import requests
 import pygame
-from .constants import *
+import requests
+from constants import *
 
 
 class InputHandler:
-    def __init__(self, base_url: str = "http://localhost:8000"):
-        self.base_url = base_url.rstrip("/")
-        self.selected_skill = None
+    def __init__(self):
+        self.base_url = GAME_SERVICE_URL
 
-    def handle_events(self, events, state, on_state_updated):
-        for ev in events:
-            if ev.type == pygame.QUIT:
-                return False
-            if ev.type == pygame.KEYDOWN:
-                if ev.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
-                    idx = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2, pygame.K_4: 3}[ev.key]
-                    self._select_skill_by_index(state, idx)
-                # Movement
-                elif ev.key == pygame.K_UP:
-                    self._send_action({"action":"move","dir":"up"}, on_state_updated)
-                elif ev.key == pygame.K_DOWN:
-                    self._send_action({"action":"move","dir":"down"}, on_state_updated)
-                elif ev.key == pygame.K_LEFT:
-                    self._send_action({"action":"move","dir":"left"}, on_state_updated)
-                elif ev.key == pygame.K_RIGHT:
-                    self._send_action({"action":"move","dir":"right"}, on_state_updated)
+    def handle_event(self, event, ui_state, state):
+        if event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_1, pygame.K_KP1):
+                self.select_skill(1, ui_state)
+            elif event.key in (pygame.K_2, pygame.K_KP2):
+                self.select_skill(2, ui_state)
+            elif event.key in (pygame.K_3, pygame.K_KP3):
+                self.select_skill(3, ui_state)
+            elif event.key in (pygame.K_4, pygame.K_KP4):
+                self.select_skill(4, ui_state)
+            elif event.key == pygame.K_SPACE:
+                self.send_action("action/skip_turn", {}, ui_state, state)
+            elif event.key == pygame.K_d:
+                self.send_action("action/defend", {}, ui_state, state)
+            elif event.key == pygame.K_UP:
+                self.send_action("move", {"direction": "up"}, ui_state, state)
+            elif event.key == pygame.K_DOWN:
+                self.send_action("move", {"direction": "down"}, ui_state, state)
+            elif event.key == pygame.K_LEFT:
+                self.send_action("move", {"direction": "left"}, ui_state, state)
+            elif event.key == pygame.K_RIGHT:
+                self.send_action("move", {"direction": "right"}, ui_state, state)
 
-            if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                mx, my = ev.pos
-                # If click inside map, attempt action (use skill or attack)
-                if my < MAP_PIXEL_HEIGHT:
-                    cell_x = mx // CELL_SIZE
-                    cell_y = my // CELL_SIZE
-                    if self.selected_skill is not None:
-                        payload = {"skill_index": self.selected_skill, "target": [cell_x, cell_y]}
-                        self._post_json("/action/use_skill", payload, on_state_updated)
-                        self.selected_skill = None
-                    else:
-                        # default: attack / move depending on adjacency
-                        payload = {"target": [cell_x, cell_y]}
-                        self._post_json("/action/attack", payload, on_state_updated)
-
-        return True
-
-    def _select_skill_by_index(self, state, idx: int):
-        skills = state.get('player', {}).get('skills', [])
-        if idx < len(skills):
-            self.selected_skill = idx
-
-    def _send_action(self, action_payload: dict, on_state_updated):
-        # wrapper for move/defend/skip
-        if action_payload.get('action') == 'move':
-            self._post_json('/action/move', {'dir': action_payload.get('dir')}, on_state_updated)
-
-    def _post_json(self, path, payload, on_state_updated):
-        url = self.base_url + path
-        try:
-            r = requests.post(url, json=payload, timeout=1.5)
-            if r.status_code == 200:
-                on_state_updated(r.json())
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            mx, my = event.pos
+            if mx >= MAP_PIXEL_WIDTH:
+                self.handle_panel_click(mx, my, ui_state, state)
             else:
-                # ignore errors; caller may use fallback
-                pass
-        except Exception:
-            # offline or unreachable: do nothing here; UI uses mock state
-            pass
+                self.handle_map_click(mx, my, ui_state, state)
+
+    def handle_panel_click(self, mx: int, my: int, ui_state: dict, state: dict):
+        panel_left = MAP_PIXEL_WIDTH
+        skill_area_top = PORTRAIT_SIZE + UI_PADDING * 2 + 44
+        if my >= skill_area_top and my <= skill_area_top + SKILL_SLOT_SIZE:
+            for i in range(4):
+                rect = pygame.Rect(panel_left + UI_PADDING + i * (SKILL_SLOT_SIZE + SKILL_GAP), skill_area_top, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE)
+                if rect.collidepoint(mx, my):
+                    self.select_skill(i + 1, ui_state)
+                    return
+
+        inv_top = skill_area_top + SKILL_SLOT_SIZE + 84
+        if my >= inv_top and my <= inv_top + INVENTORY_SLOT_SIZE:
+            for i in range(6):
+                rect = pygame.Rect(panel_left + UI_PADDING + i * (INVENTORY_SLOT_SIZE + INVENTORY_GAP), inv_top, INVENTORY_SLOT_SIZE, INVENTORY_SLOT_SIZE)
+                if rect.collidepoint(mx, my):
+                    self.use_inventory_slot(i + 1, ui_state, state)
+                    return
+
+    def handle_map_click(self, mx: int, my: int, ui_state: dict, state: dict):
+        gx = mx // CELL_SIZE
+        gy = my // CELL_SIZE
+        skills = state.get("player", {}).get("skills", [])
+
+        if ui_state.get("selected_skill"):
+            slot = ui_state["selected_skill"]
+            if 1 <= slot <= len(skills):
+                skill = skills[slot - 1]
+                payload = {"skill_id": skill.get("id"), "target_x": gx, "target_y": gy}
+                self.send_action("action/use_skill", payload, ui_state, state)
+            else:
+                ui_state["message"] = "Skill slot empty"
+            ui_state["selected_skill"] = None
+            return
+
+        mob_id = self.find_mob_id_at(state.get("mobs", []), gx, gy)
+        if mob_id is not None:
+            if self.is_adjacent_to_player(state.get("player", {}), gx, gy):
+                self.send_action("attack", {"mob_id": mob_id}, ui_state, state)
+            else:
+                ui_state["message"] = "Mob too far to attack"
+            return
+
+        ui_state["message"] = "Use arrows to move, select a skill or item"
+
+    def select_skill(self, n: int, ui_state: dict):
+        ui_state["selected_skill"] = n
+        ui_state["message"] = f"Skill {n} selected"
+
+    def use_inventory_slot(self, slot: int, ui_state: dict, state: dict):
+        inv = state.get("player", {}).get("inventory", [])
+        if 0 < slot <= len(inv):
+            item = inv[slot - 1]
+            item_id = item.get("id")
+            if item_id is not None:
+                self.send_action("action/use_item", {"item_id": item_id}, ui_state, state)
+                return
+        ui_state["message"] = "Empty inventory slot"
+
+    def is_adjacent_to_player(self, player: dict, x: int, y: int) -> bool:
+        pos = player.get("position")
+        if isinstance(pos, dict):
+            px, py = pos.get("x", 0), pos.get("y", 0)
+        else:
+            px, py = pos
+        return abs(px - x) + abs(py - y) == 1
+
+    def find_mob_id_at(self, mobs: list, x: int, y: int):
+        for mob in mobs:
+            pos = mob.get("position")
+            if isinstance(pos, dict):
+                if pos.get("x") == x and pos.get("y") == y:
+                    return mob.get("id")
+            else:
+                if pos[0] == x and pos[1] == y:
+                    return mob.get("id")
+        return None
+
+    def send_action(self, endpoint: str, payload: dict, ui_state: dict, state: dict | None = None):
+        """POST action and immediately refresh state to reduce perceived lag.
+
+        If `state` dict is provided, it will be updated in-place with the new /state response.
+        """
+        url = f"{self.base_url}/{endpoint}"
+        try:
+            # log outgoing action
+            ui_state.setdefault('action_log', []).append(f"-> {endpoint} {payload}")
+            r = requests.post(url, json=payload, timeout=3)
+            if r.status_code == 200:
+                # attempt to fetch latest state immediately
+                try:
+                    s = requests.get(f"{self.base_url}/state", timeout=2)
+                    if s.status_code == 200:
+                        if state is not None:
+                            state.clear()
+                            state.update(s.json())
+                        ui_state["message"] = r.json().get("message", "Action OK")
+                        ui_state.setdefault('action_log', []).append(f"<- {r.json().get('message','ok')}")
+                        return
+                except Exception:
+                    pass
+                ui_state["message"] = r.json().get("message", "Action successful")
+                ui_state.setdefault('action_log', []).append(f"<- {r.json().get('message','success')}")
+            else:
+                try:
+                    error = r.json().get("detail", r.text)
+                except Exception:
+                    error = r.text
+                ui_state["message"] = f"Error: {error}"
+                ui_state.setdefault('action_log', []).append(f"! {error}")
+        except Exception as e:
+            ui_state["message"] = f"Connection failed: {e}"
+            ui_state.setdefault('action_log', []).append(f"! Connection failed: {e}")

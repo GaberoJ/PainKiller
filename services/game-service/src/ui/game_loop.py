@@ -1,78 +1,144 @@
-import json
+import sys
 import time
 import threading
 import requests
 import pygame
-
-from .renderer import Renderer
-from .input_handler import InputHandler
-from .constants import *
-
-
-DEFAULT_STATE = {
-    "map": {"width": GRID_WIDTH, "height": GRID_HEIGHT, "walls": None},
-    "player": {
-        "position": [1, 1],
-        "hp": 30,
-        "max_hp": 30,
-        "fury": 0,
-        "max_fury": 10,
-        "sin": 0,
-        "skills": [
-            {"name": "Slash", "fury_cost": 0},
-            {"name": "Heavy", "fury_cost": 3},
-            {"name": "Burn", "fury_cost": 2},
-            {"name": "Heal", "fury_cost": 4},
-        ],
-        "inventory": [{"name": "Potion"}, {"name": "Bomb"}],
-    },
-    "mobs": [
-        {"id": 1, "position": [5, 3], "hp": 8, "max_hp": 8},
-        {"id": 2, "position": [8, 6], "hp": 12, "max_hp": 12},
-    ],
-    "items": [],
-}
+from input_handler import InputHandler
+from renderer import Renderer
+from constants import *
 
 
 class GameUI:
-    def __init__(self, base_url: str = "http://localhost:8000"):
+    def __init__(self):
         self.renderer = Renderer()
-        self.input = InputHandler(base_url)
-        self.state = DEFAULT_STATE.copy()
-        self.base_url = base_url
-        self.running = True
+        self.input_handler = InputHandler()
+        self.state = {}
+        self.ui_state = {"selected_skill": None, "message": "Connecting...", "action_log": []}
+        self.running = False
+        self.state_url = GAME_SERVICE_URL + "/state"
+        self.state_lock = threading.Lock()
+        self.pending_moves = []
+        self.next_state = None
 
-        # try to fetch real state once at start
+    def load_initial_state(self):
         try:
-            r = requests.get(self.base_url + "/state", timeout=1.5)
+            r = requests.get(self.state_url, timeout=2)
             if r.status_code == 200:
                 self.state = r.json()
-        except Exception:
-            # offline: continue with DEFAULT_STATE
-            pass
+                self.ui_state["message"] = "State loaded"
+                return
+            self.ui_state["message"] = f"State failed: {r.status_code}"
+        except Exception as e:
+            self.ui_state["message"] = f"Could not load state: {e}"
 
-    def _on_state_updated(self, new_state):
-        if isinstance(new_state, dict):
-            self.state = new_state
+        self.state = {
+            "map": {"width": GRID_WIDTH, "height": GRID_HEIGHT, "walls": [[False] * GRID_WIDTH for _ in range(GRID_HEIGHT)]},
+            "player": {"position": {"x": 1, "y": 1}, "hp": 10, "max_hp": 10, "fury": 0, "max_fury": 10, "sin": 0, "skills": [], "inventory": []},
+            "mobs": [],
+            "items": []
+        }
+
+    def refresh_state(self):
+        try:
+            r = requests.get(self.state_url, timeout=2)
+            if r.status_code == 200:
+                new_state = r.json()
+                # compute mob movement diffs to animate sequentially
+                try:
+                    old_mobs = {m.get('id'): m for m in self.state.get('mobs', [])}
+                    moves = []
+                    for nm in new_state.get('mobs', []):
+                        mid = nm.get('id')
+                        if mid in old_mobs:
+                            old = old_mobs[mid].get('position')
+                            newp = nm.get('position')
+                            if old != newp:
+                                moves.append((mid, old, newp))
+                    if moves:
+                        # queue moves to play in main thread
+                        with self.state_lock:
+                            self.pending_moves = moves
+                            self.next_state = new_state
+                            self.ui_state['message'] = 'Enemy actions pending...'
+                    else:
+                        with self.state_lock:
+                            self.state = new_state
+                except Exception:
+                    with self.state_lock:
+                        self.state = new_state
+        except Exception as e:
+            self.ui_state["message"] = f"State refresh failed: {e}"
+
+    def start_auto_refresh(self, interval=0.35):
+        def loop():
+            while self.running:
+                self.refresh_state()
+                time.sleep(interval)
+
+        t = threading.Thread(target=loop, daemon=True)
+        t.start()
 
     def run(self):
-        while self.running:
-            events = pygame.event.get()
-            cont = self.input.handle_events(events, self.state, self._on_state_updated)
-            if not cont:
-                self.running = False
-                break
+        self.running = True
+        self.load_initial_state()
+        self.start_auto_refresh()
 
-            # Render current state
-            self.renderer.render(self.state)
+        try:
+            while self.running:
+                for event in pygame.event.get():
+                    if event.type == pygame.QUIT:
+                        self.running = False
+                    else:
+                        self.input_handler.handle_event(event, self.ui_state, self.state)
+                # If there are pending enemy moves, play them sequentially here
+                if self.pending_moves:
+                    with self.state_lock:
+                        moves = list(self.pending_moves)
+                        self.pending_moves = []
+                    for (mid, oldp, newp) in moves:
+                        # find mob in current state and animate from old -> new
+                        mob = next((m for m in self.state.get('mobs', []) if m.get('id') == mid), None)
+                        if mob is None:
+                            continue
+                        # normalize positions to tuples
+                        if isinstance(oldp, dict):
+                            ox, oy = oldp.get('x', 0), oldp.get('y', 0)
+                        else:
+                            ox, oy = oldp
+                        if isinstance(newp, dict):
+                            nx, ny = newp.get('x', 0), newp.get('y', 0)
+                        else:
+                            nx, ny = newp
+                        # Animation parameters: adjust steps and delay for quicker/slower animation
+                        steps = 6  # Number of frames for animation (fewer = faster)
+                        delay = 0.04  # Seconds between frames
+                        for s in range(1, steps + 1):
+                            t = s / steps
+                            rx = ox + (nx - ox) * t
+                            ry = oy + (ny - oy) * t
+                            mob['render_pos'] = (rx, ry)
+                            self.renderer.render(self.state, self.ui_state)
+                            # short pause for visible sequential play
+                            time.sleep(delay)
+                        # finalize mob position
+                        mob['position'] = {'x': nx, 'y': ny}
+                        if 'render_pos' in mob:
+                            del mob['render_pos']
+                        # append to action log
+                        self.ui_state.setdefault('action_log', []).append(f"Enemy {mob.get('name', mid)} moved to {nx},{ny}")
+                    # after playing moves, if a next_state was prepared, apply it
+                    with self.state_lock:
+                        if self.next_state:
+                            self.state = self.next_state
+                            self.next_state = None
 
-        pygame.quit()
+                self.renderer.render(self.state, self.ui_state)
+        except Exception as e:
+            print("UI loop error:", e)
+        finally:
+            self.renderer.quit()
 
 
-def main():
+if __name__ == "__main__":
     ui = GameUI()
     ui.run()
-
-
-if __name__ == '__main__':
-    main()

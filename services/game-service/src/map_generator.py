@@ -30,7 +30,7 @@ def generate_room(seed: int = 42, difficulty: int = 1) -> Tuple[Map, List[Mob], 
     mobs = []
     occupied_positions = set()
 
-    mob_types = ["gnarl_hound", "chain_spirit", "bone_archer"]
+    mob_types = ["gnarl_hound", "chain_spirit", "bone_archer", "doubter"]
     num_mobs = 3 + difficulty
 
     for i in range(num_mobs):
@@ -45,12 +45,28 @@ def generate_room(seed: int = 42, difficulty: int = 1) -> Tuple[Map, List[Mob], 
         if mob_type == "gnarl_hound":
             hp = 12
             attack = 4
+            armor = 0
+            ai_type = "basic"
         elif mob_type == "chain_spirit":
             hp = 8
             attack = 5
+            armor = 0
+            ai_type = "basic"
+        elif mob_type == "bone_archer":
+            hp = 10
+            attack = 3
+            armor = 0
+            ai_type = "basic"
+        elif mob_type == "doubter":
+            hp = 20
+            attack = 6
+            armor = 1
+            ai_type = "llm"
         else:
             hp = 10
             attack = 3
+            armor = 0
+            ai_type = "basic"
 
         mob = Mob(
             id=i + 1,
@@ -59,8 +75,8 @@ def generate_room(seed: int = 42, difficulty: int = 1) -> Tuple[Map, List[Mob], 
             max_hp=hp,
             position=(x, y),
             attack_damage=attack,
-            armor=0,
-            ai_type="basic"
+            armor=armor,
+            ai_type=ai_type
         )
         mobs.append(mob)
 

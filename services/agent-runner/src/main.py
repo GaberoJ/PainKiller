@@ -86,7 +86,7 @@ async def main():
         logger.info(f"Errors: {stats.errors}")
         logger.info(f"Tool calls: {stats.tool_calls}")
 
-        return 0 if stats.victory else 1
+        return 0
 
     except Exception as e:
         logger.error(f"Game error: {e}", exc_info=True)
@@ -95,9 +95,6 @@ async def main():
     finally:
         await mcp_client.close()
         logger.info("Agent finished work")
-
-        while True:
-            await asyncio.sleep(3600)
 
 
 if __name__ == "__main__":

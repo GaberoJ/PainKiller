@@ -57,8 +57,10 @@ async def main():
         llm_client = get_llm_provider(
             config.llm_provider,
             openai_api_key=config.openai_api_key,
+            openai_api_base=config.openai_api_base,
             llm_model=config.llm_model,
-            yandex_api_key=config.yandex_api_key
+            yandex_api_key=config.yandex_api_key,
+            yandex_folder_id=config.yandex_folder_id
         )
         logger.info(f"LLM provider: {llm_client.name}")
     except Exception as e:
@@ -76,15 +78,6 @@ async def main():
         )
 
         stats = await agent.run()
-
-        logger.info("\n=== Game Statistics ===")
-        logger.info(f"Victory: {stats.victory}")
-        logger.info(f"Steps: {stats.steps}/{config.max_steps}")
-        logger.info(f"Tokens used: {stats.tokens_used}/{config.max_tokens}")
-        logger.info(f"Final HP: {stats.final_hp}")
-        logger.info(f"Final Sin: {stats.final_sin}")
-        logger.info(f"Errors: {stats.errors}")
-        logger.info(f"Tool calls: {stats.tool_calls}")
 
         return 0
 

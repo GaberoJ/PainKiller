@@ -11,25 +11,38 @@ logger = logging.getLogger(__name__)
 
 class GameAction(BaseModel):
     action: Literal["move_player", "attack_mob", "use_skill", "use_item", "defend", "skip_turn"] = Field(
-        description="The tactical action you want to take this turn."
+        description=(
+            "The tactical action you want to take this turn. Choose wisely based on the situation. "
+            "Options: move_player (explore/close distance), attack_mob (basic melee attack), "
+            "use_skill (heavy resource action), use_item (heal/buff), defend (+2 armor), skip_turn (recover 2 HP)."
+        )
     )
     direction: Optional[Literal["up", "down", "left", "right"]] = Field(
-        default=None, description="Required if action is 'move_player'"
+        default=None, 
+        description="Required IF action is 'move_player'. Moves the hero exactly 1 cell in the specified direction. Do not move into walls."
     )
     mob_id: Optional[int] = Field(
-        default=None, description="Required if action is 'attack_mob'"
+        default=None, 
+        description=(
+            "Required IF action is 'attack_mob'. Basic melee attack (5-10 dmg). "
+            "Target mob must be adjacent."
+        )
     )
     skill_id: Optional[int] = Field(
-        default=None, description="Required if action is 'use_skill'"
+        default=None, 
+        description="Required IF action is 'use_skill'. ID of the skill to cast. Ensure skill is READY and you have enough Fury."
     )
     target_x: Optional[int] = Field(
-        default=None, description="X coordinate for 'use_skill' (-1 if no target)"
+        default=None, 
+        description="X coordinate target for 'use_skill'. Set to -1 if the skill doesn't require a specific target coordinate."
     )
     target_y: Optional[int] = Field(
-        default=None, description="Y coordinate for 'use_skill' (-1 if no target)"
+        default=None, 
+        description="Y coordinate target for 'use_skill'. Set to -1 if the skill doesn't require a specific target coordinate."
     )
     item_id: Optional[int] = Field(
-        default=None, description="Required if action is 'use_item'"
+        default=None, 
+        description="Required IF action is 'use_item'. ID of the potion or consumable item from your inventory to use."
     )
 
 
@@ -72,17 +85,19 @@ class OpenAIProvider(LLMProvider):
     OpenAI provider (GPT-3.5 or GPT-4)
     """
     
-    def __init__(self, api_key: str = None, model: str = "gpt-3.5-turbo"):
+    def __init__(self, api_key: str = None, model: str = "gpt-3.5-turbo", base_url: str = None):
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.model = model or os.getenv("LLM_MODEL", "gpt-3.5-turbo")
         self.name = f"OpenAI ({self.model})"
+
+        self.base_url = base_url or os.getenv("OPENAI_API_BASE")
         
         if not self.api_key:
             raise ValueError("OPENAI_API_KEY not set")
         
         try:
             import openai
-            self.openai_client = openai.OpenAI(api_key=self.api_key)
+            self.openai_client = openai.OpenAI(api_key=self.api_key, base_url=self.base_url)
         except ImportError:
             raise ImportError("openai package required for OpenAI provider")
     
@@ -227,6 +242,7 @@ def get_llm_provider(provider_name: str, **kwargs) -> LLMProvider:
     elif provider_name == "openai":
         return OpenAIProvider(
             api_key=kwargs.get("openai_api_key"),
+            base_url=kwargs.get("openai_api_base"),
             model=kwargs.get("llm_model")
         )
     
@@ -234,7 +250,7 @@ def get_llm_provider(provider_name: str, **kwargs) -> LLMProvider:
         return YandexGPTProvider(
             folder_id=kwargs.get("yandex_folder_id"),
             api_key=kwargs.get("yandex_api_key"),
-            model=kwargs.get("llm_model", "yandexgpt")
+            model=kwargs.get("llm_model")
         )
     
     else:

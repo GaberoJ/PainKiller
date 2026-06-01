@@ -41,10 +41,7 @@ class AgentLoop:
         self.stats = GameStats()
         self.tool_calls_log: List[Dict[str, Any]] = []
 
-        self.action_history = []
-        self.max_repeated_actions = 5
-
-        self.visited_cells = set()
+        self.last_action_result = None
 
     async def safe_call_tool(self, name, arguments):
         for attempt in range(1, self.retry_attempts + 1):
@@ -72,41 +69,71 @@ class AgentLoop:
 
     def _create_prompt(self, player_state: dict, game_map: dict) -> str:
         """Create prompt for LLM"""
-        
-        mobs_info = ""
-        for mob in game_map.get("mobs", [])[:5]:
-            pos = mob.get("position", {'x': 0, 'y': 0})
-            mobs_info += f"  - Mob {mob['id']}: {mob.get('type', 'unknown')} at ({pos['x']}, {pos['y']}), HP={mob.get('hp', '?')}/{mob.get('max_hp', '?')}\n"
-        
-        inventory_str = ", ".join([item.get('name', 'unknown') for item in player_state.get('inventory', [])])
-        if not inventory_str:
-            inventory_str = "(empty)"
 
-        explored_count = len(self.visited_cells)
+        p_pos = player_state.get('position', {'x': 0, 'y': 0})
+        px, py = p_pos.get('x', 0), p_pos.get('y', 0)
+
+        walls_nearby = []
+        walls = game_map.get("walls", [[]])
+        for ty, row in enumerate(walls):
+            for tx, cell in enumerate(row):
+                if (cell) and abs(tx - px) <= 2 and abs(ty - py) <= 2:
+                    walls_nearby.append(f"({tx},{ty})")
+        walls_str = ",".join(walls_nearby) if walls_nearby else "None"
+
+        mobs_lines = []
+        for mob in game_map.get("mobs", []):
+            m_pos = mob.get("position", {'x': 0, 'y': 0})
+            mx, my = m_pos.get('x', 0), m_pos.get('y', 0)
+            mobs_lines.append(
+                f"-[{mob.get('id')}] {mob.get('type')} | Position:({mx},{my}) | HP:{mob.get('hp')}/{mob.get('max_hp')} | Arm:{mob.get('armor')}"
+            )
+        mobs_str = "\n".join(mobs_lines) if mobs_lines else "-None visible"
+
+        items_lines = []
+        for item in game_map.get("items", []):
+            i_pos = item.get("position", {'x': 0, 'y': 0})
+            ix, iy = i_pos.get('x', 0), i_pos.get('y', 0)
+            items_lines.append(
+                f"  - [{item.get('id')}] {item.get('name')} ({item.get('type')}) | Position:({ix},{iy})"
+            )
+        items_str = "\n".join(items_lines) if items_lines else "  (No items on the floor)"
+
+        inv_lines = []
+        for item in player_state.get('inventory', []):
+            inv_lines.append(f"-[{item.get('id')}] {item.get('name')} (type: {item.get('type')}, val:{item.get('value')})")
+        inventory_str = "\n".join(inv_lines) if inv_lines else "-Empty"
+
+        skills_lines = []
+        for s in player_state.get('skills', []):
+            cd = "READY" if s.get('current_cooldown', 0) == 0 else f"CD:{s.get('current_cooldown')}/{s.get('cooldown')}"
+            skills_lines.append(
+                f"-[{s.get('id')}] '{s.get('name')}': {s.get('description')} | Damage:{s.get('damage')} | Fury:{s.get('fury_cost')} | AoE:{s.get('aoe_pattern')} | {cd}"
+            )
+        skills_str = "\n".join(skills_lines) if skills_lines else "-None available"
+
+        feedback_str = f"- Feedback on your previous action: {self.last_action_result}" if self.last_action_result else ""
         
         prompt = f"""You are a player in a roguelike dungeon. Your goal is to survive and defeat all enemies.
 
-Tactical Memory:
-- You have already explored {explored_count} unique tiles in this dungeon. 
-- Avoid aimlessly pacing back and forth on already visited tiles unless necessary to fight or escape. 
-
 Current State:
-- HP: {player_state.get('hp', 0)}/{player_state.get('max_hp', 0)}
-- Armor: {player_state.get('armor', 0)}
-- Fury: {player_state.get('fury', 0)}/{player_state.get('max_fury', 0)}
-- Sin: {player_state.get('sin', 0)}
-- Position: ({player_state.get('position', {'x': 0, 'y': 0})['x']}, {player_state.get('position', {'x': 0, 'y': 0})['y']})
-- Inventory: {inventory_str}
+- HP:{player_state.get('hp', 0)}/{player_state.get('max_hp', 0)} | Armor:{player_state.get('armor', 0)} | Fury:{player_state.get('fury', 0)}/{player_state.get('max_fury', 0)} | Sin:{player_state.get('sin', 0)}
+- Position: ({px},{py})
+{feedback_str}
+
+Inventory:
+{inventory_str}
+
+Skills:
+{skills_str}
 
 Map:
 - Size: {game_map.get('width', 0)}x{game_map.get('height', 0)}
-- Enemies: {mobs_info if mobs_info else "  (none visible)"}
-
-Available Actions:
-- move_player(direction) - up/down/left/right
-- attack_mob(mob_id) - basic attack
-- defend() - gain armor until next turn
-- skip_turn() - rest and recover HP
+- Nearby Impassable Walls: [{walls_str}]
+- Enemies:
+{mobs_str}
+- Items:
+{items_str}
 
 Analyze the situation and choose the best tactical action to maximize your survival.
 """
@@ -117,16 +144,9 @@ Analyze the situation and choose the best tactical action to maximize your survi
         current_hp = player_state.get("hp", 100)
         max_hp = player_state.get("max_hp", 100)
         
-        # Если здоровья мало — защищаемся
         if (current_hp / max_hp) < 0.3:
             return {"action": "defend"}
-        
-        # Если видим мобов — бьем первого
-        mobs = game_map.get("mobs", [])
-        if mobs:
-            return {"action": "attack_mob", "mob_id": mobs[0].get("id", 1)}
             
-        # В любой другой ситуации просто отдыхаем
         return {"action": "skip_turn"}
         
     def _unwrap_mcp_result(self, mcp_response: Any) -> dict:
@@ -214,7 +234,6 @@ Analyze the situation and choose the best tactical action to maximize your survi
                     self.stats.errors += 1
                     continue
                 pos = player_state.get('position', {'x': 0, 'y': 0})
-                self.visited_cells.add((pos.get('x', 0), pos.get('y', 0)))
 
                 if player_state.get("hp", 0) <= 0:
                     logger.info("Player died")
@@ -240,21 +259,11 @@ Analyze the situation and choose the best tactical action to maximize your survi
                     self.stats.final_hp = player_state.get("hp", 0)
                     break
 
-                tokens_used = 100
+                tokens_used = 0
                 try:
                     prompt = self._create_prompt(player_state, game_map)
                     action = self.llm_client.call(prompt, max_tokens=500)
                     tokens_used = self._estimate_tokens(prompt + json.dumps(action))
-
-                    action_str = json.dumps(action, sort_keys=True)
-                    self.action_history.append(action_str)
-                    if len(self.action_history) > self.max_repeated_actions:
-                        self.action_history.pop(0)
-                    
-                    if len(self.action_history) == self.max_repeated_actions and len(set(self.action_history)) == 1:
-                        logger.warning(f"Loop detected! LLM is stuck repeating: {action}. Forcing random fallback.")
-                        action = self._get_smart_fallback(player_state, game_map)
-                        self.action_history.clear()
 
                 except Exception as e:
                     logger.warning(f"LLM error: {e}. Switching to smart fallback.")
@@ -263,6 +272,8 @@ Analyze the situation and choose the best tactical action to maximize your survi
 
                 try:
                     result = await self._execute_action(action)
+
+                    self.last_action_result = self._unwrap_mcp_result(result)
                     
                     self.tool_calls_log.append({
                         "step": self.stats.steps,
@@ -304,6 +315,7 @@ Analyze the situation and choose the best tactical action to maximize your survi
         logger.info(
             f"Game ended: Victory={self.stats.victory}, "
             f"Steps={self.stats.steps}, Tokens={self.stats.tokens_used}, "
+            f"Final HP={self.stats.final_hp}, Final Sin={self.stats.final_sin},"
             f"Errors={self.stats.errors}"
         )
 

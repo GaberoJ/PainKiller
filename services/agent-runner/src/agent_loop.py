@@ -184,25 +184,6 @@ Analyze the situation and choose the best tactical action to maximize your survi
     def _estimate_tokens(self, text: str) -> int:
         """Estimate tokens (1 word ≈ 1.3 tokens)"""
         return max(1, int(len(text.split()) * 1.3))
-    
-    def _log_eval_step(self, player_state: dict, game_map: dict, action: dict, step_num: int):
-        """Сохраняет каждый шаг в лог-файл для последующего анализа (Eval)"""
-        import time
-        eval_entry = {
-            "timestamp": time.time(),
-            "step": step_num,
-            "observation": {
-                "player": player_state,
-                "map": game_map
-            },
-            "selected_action": action
-        }
-        
-        try:
-            with open("agent_eval_history.jsonl", "a", encoding="utf-8") as f:
-                f.write(json.dumps(eval_entry, ensure_ascii=False) + "\n")
-        except Exception as e:
-            logger.error(f"Failed to write eval log: {e}")
 
     async def run(self) -> GameStats:
         """Run one game from start to finish"""
@@ -264,7 +245,6 @@ Analyze the situation and choose the best tactical action to maximize your survi
                     prompt = self._create_prompt(player_state, game_map)
                     action = self.llm_client.call(prompt, max_tokens=500)
                     tokens_used = self._estimate_tokens(prompt + json.dumps(action))
-                    # self._log_eval_step(player_state, game_map, action, self.stats.steps)
 
                     action_str = json.dumps(action, sort_keys=True)
                     self.action_history.append(action_str)

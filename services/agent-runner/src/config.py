@@ -21,12 +21,11 @@ class AgentConfig:
     retry_backoff: float = None
     
     log_level: str = None
-    log_file: str = None
     
     def __post_init__(self):
         """Initialize with environment variables"""
         if self.mcp_server_url is None:
-            self.mcp_server_url = os.getenv("MCP_SERVER_URL", "http://localhost:5001")
+            self.mcp_server_url = os.getenv("MCP_SERVER_URL", "http://mcp-server:5001")
         
         if self.llm_provider is None:
             self.llm_provider = os.getenv("LLM_PROVIDER", "dummy").lower()
@@ -58,8 +57,6 @@ class AgentConfig:
         if self.log_level is None:
             self.log_level = os.getenv("LOG_LEVEL", "INFO")
         
-        if self.log_file is None:
-            self.log_file = os.getenv("LOG_FILE", "agent.log")
     
     def validate(self):
         """Validate configuration"""

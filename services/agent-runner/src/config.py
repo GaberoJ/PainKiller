@@ -11,6 +11,7 @@ class AgentConfig:
     llm_provider: str = None
     llm_model: str = None
     openai_api_key: str = None
+    openai_api_base: str = None
     yandex_api_key: str = None
     yandex_folder_id: str = None
     
@@ -31,10 +32,13 @@ class AgentConfig:
             self.llm_provider = os.getenv("LLM_PROVIDER", "dummy").lower()
         
         if self.llm_model is None:
-            self.llm_model = os.getenv("LLM_MODEL", "gpt-3.5-turbo")
+            self.llm_model = os.getenv("LLM_MODEL", "gpt-4.1-nano-2025-04-14")
         
         if self.openai_api_key is None:
             self.openai_api_key = os.getenv("OPENAI_API_KEY", "")
+
+        if self.openai_api_base is None:
+            self.openai_api_base = os.getenv("OPENAI_API_BASE", "")
         
         if self.yandex_api_key is None:
             self.yandex_api_key = os.getenv("YANDEX_API_KEY", "")
@@ -63,8 +67,8 @@ class AgentConfig:
         if self.llm_provider not in ["dummy", "openai", "yandex"]:
             raise ValueError(f"Unknown LLM provider: {self.llm_provider}")
         
-        if self.llm_provider == "openai" and not self.openai_api_key:
-            raise ValueError("OPENAI_API_KEY not set for openai provider")
+        if self.llm_provider == "openai" and not self.openai_api_key and not self.openai_api_base:
+            raise ValueError("OPENAI_API_KEY or OPENAI_API_BASE not set for openai provider")
         
         if self.llm_provider == "yandex" and not self.yandex_api_key and not self.yandex_folder_id:
             raise ValueError("YANDEX_API_KEY or YANDEX_FOLDER_ID not set for yandex provider")

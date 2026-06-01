@@ -60,7 +60,6 @@ def health():
 
 @app.get("/state")
 def get_full_state():
-    """Возвращает полное состояние игры для MCP и UI."""
     state = get_state()
     return state.to_dict()
 
@@ -96,8 +95,6 @@ def move(d: Direction):
         result = state.move_player(d.direction)
         if "error" in result:
             raise HTTPException(status_code=400, detail=result["error"])
-        state.process_mob_turns()
-        state.advance_turn()
         state.check_game_end()
         return result
     except ValueError as e:
@@ -113,8 +110,6 @@ def attack(m: MobId):
         result = state.attack_mob(m.mob_id)
         if "error" in result:
             raise HTTPException(status_code=400, detail=result["error"])
-        state.process_mob_turns()
-        state.advance_turn()
         state.check_game_end()
         return result
     except KeyError as e:
@@ -130,8 +125,6 @@ def pick(i: ItemId):
         result = state.use_item(i.item_id)
         if "error" in result:
             raise HTTPException(status_code=400, detail=result["error"])
-        state.process_mob_turns()
-        state.advance_turn()
         state.check_game_end()
         return result
     except KeyError as e:
@@ -144,8 +137,6 @@ def action_defend():
     if state.game_over:
         raise HTTPException(status_code=400, detail="Game already over")
     result = state.defend()
-    state.process_mob_turns()
-    state.advance_turn()
     state.check_game_end()
     return result
 
@@ -156,8 +147,6 @@ def action_skip_turn():
     if state.game_over:
         raise HTTPException(status_code=400, detail="Game already over")
     result = state.skip_turn()
-    state.process_mob_turns()
-    state.advance_turn()
     state.check_game_end()
     return result
 
@@ -170,8 +159,6 @@ def action_use_skill(s: SkillUse):
     result = state.use_skill(s.skill_id, s.target_x, s.target_y)
     if "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])
-    state.process_mob_turns()
-    state.advance_turn()
     state.check_game_end()
     return result
 
@@ -184,10 +171,27 @@ def action_use_item(i: ItemId):
     result = state.use_item(i.item_id)
     if "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])
-    state.process_mob_turns()
-    state.advance_turn()
     state.check_game_end()
     return result
+
+
+@app.post("/end_turn")
+def end_turn():
+    state = get_state()
+    if state.game_over:
+        raise HTTPException(status_code=400, detail="Game already over")
+    mob_result = state.process_mob_turns()
+    state.advance_turn()
+    state.player.reset_ap()
+    state.check_game_end()
+    return {
+        "message": "Turn ended",
+        "game_over": state.game_over,
+        "victory": state.victory,
+        "ap": state.player.ap,
+        "max_ap": state.player.max_ap,
+        "mob_actions": mob_result["actions"]
+    }
 
 
 @app.post("/reset")

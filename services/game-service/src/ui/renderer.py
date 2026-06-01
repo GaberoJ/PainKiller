@@ -1,19 +1,16 @@
 import os
-import pygame
 from pathlib import Path
-from constants import *
+import pygame
+from src.ui.constants import *
 
 
 class AssetManager:
-    """Load sprites from `assets/` if present; fallback to None."""
-
     def __init__(self):
         self.root = Path(__file__).resolve().parent / "assets"
         self.sprites = {}
         self.load_sprites()
 
     def load_sprites(self):
-        # Look for files named <key>.png for known keys
         keys = list(DEFAULT_SPRITES.keys())
         for key in keys:
             f = self.root / f"{key}.png"
@@ -24,7 +21,6 @@ class AssetManager:
                 except Exception:
                     self.sprites[key] = None
             else:
-                # allow a simple text placeholder file with RGB color, e.g. player.txt -> "color:100,200,120"
                 t = self.root / f"{key}.txt"
                 if t.exists():
                     try:
@@ -74,7 +70,6 @@ class Renderer:
 
         self.draw_side_panel(player, ui_state)
 
-        # hover tooltips for skills
         mouse = pygame.mouse.get_pos()
         self.draw_tooltip_if_needed(ui_state.get("skill_hover_text"), mouse)
 
@@ -111,16 +106,17 @@ class Renderer:
 
     def draw_mobs(self, mobs_data: list):
         for mob in mobs_data:
-            # Allow for animated/render positions (floats) during sequential playback
-            render_pos = mob.get("render_pos")
-            if render_pos:
-                xf, yf = render_pos
+            if "render_pos" in mob:
+                xf, yf = mob["render_pos"]
             else:
                 pos = mob.get("position")
                 if isinstance(pos, dict):
                     xf, yf = pos.get("x", 0), pos.get("y", 0)
                 else:
-                    xf, yf = pos
+                    try:
+                        xf, yf = pos[0], pos[1]
+                    except (TypeError, IndexError):
+                        continue
             key = mob.get("type") or "mob"
             sprite = self.assets.get_sprite(key)
             px = int(xf * CELL_SIZE) + 4
@@ -174,7 +170,6 @@ class Renderer:
         portrait_rect = pygame.Rect(x, y, PORTRAIT_SIZE, PORTRAIT_SIZE)
         pygame.draw.rect(self.screen, (36, 36, 48), portrait_rect)
         pygame.draw.rect(self.screen, (72, 72, 88), portrait_rect, 3)
-        # Draw portrait sprite if available
         sprite_key = player.get("sprite") or "player"
         sprite = self.assets.get_sprite(sprite_key)
         if sprite:
@@ -199,8 +194,14 @@ class Renderer:
         sin = player.get("sin", 0)
         sin_text = f"Sin: {sin}"
         self.screen.blit(self.font.render(sin_text, True, COLORS["sin"]), (x + PORTRAIT_SIZE + UI_PADDING, info_y))
+        info_y += 36
 
-        # pass player so draw_skills can evaluate availability
+        ap = player.get("ap", 0)
+        max_ap = player.get("max_ap", 5)
+        ap_text = f"AP: {ap}/{max_ap}"
+        self.screen.blit(self.font.render(ap_text, True, COLORS["accent"]), (x + PORTRAIT_SIZE + UI_PADDING, info_y))
+        info_y += 36
+
         self.draw_skills(player.get("skills", []), ui_state, player)
         self.draw_inventory(player.get("inventory", []))
         self.draw_action_log(ui_state.get("action_log", []))
@@ -241,17 +242,14 @@ class Renderer:
                 cd = skill.get("current_cooldown", 0)
                 bottom = f"{cost}f" + (f" CD{cd}" if cd else "")
                 self.screen.blit(self.font_small.render(bottom, True, COLORS["text"]), (slot_rect.x + 8, slot_rect.y + SKILL_SLOT_SIZE - 22))
-                # hover -> show description
                 if slot_rect.collidepoint(mouse):
                     desc = skill.get("description", "No description")
                     ui_state["skill_hover_text"] = f"{skill.get('name','Skill')}: {desc}"
-                # visualize unavailable skills
                 unavailable = (cd and cd > 0) or (player_fury < cost)
                 if unavailable:
                     s = pygame.Surface((SKILL_SLOT_SIZE, SKILL_SLOT_SIZE), pygame.SRCALPHA)
                     s.fill((10, 10, 10, 180))
                     self.screen.blit(s, slot_rect.topleft)
-                    # small cooldown text if any
                     if cd and cd > 0:
                         cd_surf = self.font_large.render(str(cd), True, (220, 220, 220))
                         self.screen.blit(cd_surf, (slot_rect.centerx - cd_surf.get_width()//2, slot_rect.centery - cd_surf.get_height()//2))
@@ -277,7 +275,6 @@ class Renderer:
             if i < len(inventory):
                 item = inventory[i]
                 name = item.get("name", "Item")
-                # item sprite if available
                 key = item.get("type") or "item"
                 sprite = self.assets.get_sprite(key)
                 if sprite:
@@ -290,9 +287,7 @@ class Renderer:
                 self.screen.blit(self.font_small.render("Empty", True, COLORS["text"]), (item_rect.x + 8, item_rect.y + 16))
 
     def draw_action_log(self, log: list):
-        # Draw a compact action log under inventory
         x = MAP_PIXEL_WIDTH + UI_PADDING
-        # compute inventory area top/bottom like in draw_inventory
         inv_title_y = PORTRAIT_SIZE + UI_PADDING * 2 + SKILL_SLOT_SIZE + 84
         inv_y = inv_title_y + 44
         inv_bottom = inv_y + INVENTORY_SLOT_SIZE
@@ -300,7 +295,6 @@ class Renderer:
         box = pygame.Rect(x, log_y, PANEL_WIDTH - UI_PADDING * 2, WINDOW_HEIGHT - log_y - 20)
         pygame.draw.rect(self.screen, (22, 22, 32), box)
         pygame.draw.rect(self.screen, COLORS["panel_border"], box, 1)
-        # show last N lines
         lines = log[-12:]
         for i, line in enumerate(reversed(lines)):
             self.screen.blit(self.font_small.render(line, True, COLORS["text"]), (box.x + 8, box.y + 8 + i * 18))

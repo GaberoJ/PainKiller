@@ -85,7 +85,8 @@ def basic_mob_action(mob: Mob, player: Player, game_state: GameState) -> Dict[st
             if step:
                 dx, dy = step
                 new_pos = (mob_pos[0] + dx, mob_pos[1] + dy)
-                return {"type": "move", "new_position": new_pos}
+                if new_pos != mob_pos:
+                    return {"type": "move", "new_position": new_pos}
             return {"type": "attack"}
 
     # Цепной дух: может телепортироваться на 2 клетки
@@ -104,14 +105,18 @@ def basic_mob_action(mob: Mob, player: Player, game_state: GameState) -> Dict[st
                                 teleport_positions.append((nx, ny))
             if teleport_positions:
                 new_pos = random.choice(teleport_positions)
-                mob.teleport_cooldown = 2
-                return {"type": "move", "new_position": new_pos}
+                if new_pos != mob_pos:
+                    mob.teleport_cooldown = 2
+                    return {"type": "move", "new_position": new_pos}
+                else:
+                    return {"type": "attack"}
 
         step = find_path_to_player(mob_pos, player_pos, game_state)
         if step:
             dx, dy = step
             new_pos = (mob_pos[0] + dx, mob_pos[1] + dy)
-            return {"type": "move", "new_position": new_pos}
+            if new_pos != mob_pos:
+                return {"type": "move", "new_position": new_pos}
         return {"type": "attack"}
 
     # Костяной стрелок: стреляет с расстояния
@@ -123,7 +128,8 @@ def basic_mob_action(mob: Mob, player: Player, game_state: GameState) -> Dict[st
             if step:
                 dx, dy = step
                 new_pos = (mob_pos[0] + dx, mob_pos[1] + dy)
-                return {"type": "move", "new_position": new_pos}
+                if new_pos != mob_pos:
+                    return {"type": "move", "new_position": new_pos}
             return {"type": "attack"}
 
     return {"type": "attack"}

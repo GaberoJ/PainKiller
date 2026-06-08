@@ -5,6 +5,8 @@ from collections import deque
 from dataclasses import dataclass
 from typing import List, Dict, Any, Optional, Tuple
 
+from logger import ToolCallLogger
+
 logger = logging.getLogger(__name__)
 
 
@@ -41,6 +43,7 @@ class AgentLoop:
 
         self.stats = GameStats()
         self.tool_calls_log: List[Dict[str, Any]] = []
+        self.tool_call_logger = ToolCallLogger()
 
         self.recent_fails = deque(maxlen=7)
 
@@ -71,13 +74,26 @@ class AgentLoop:
             "Return exactly one action object."
         )
 
-    async def safe_call_tool(self, name, arguments):
+    async def safe_call_tool(self, name, arguments, step: Optional[int] = None):
         for attempt in range(1, self.retry_attempts + 1):
             try:
-                return await self.mcp_client.call_tool(
+                raw_result = await self.mcp_client.call_tool(
                     name,
                     arguments
                 )
+                result = self._unwrap_mcp_result(raw_result)
+
+                try:
+                    self.tool_call_logger.log_tool_call(
+                        tool_name=name,
+                        arguments=arguments,
+                        result=result,
+                        step=step if step is not None else -1,
+                    )
+                except Exception as log_error:
+                    logger.error(f"Failed to log tool call: {log_error}")
+
+                return result
 
             except Exception as e:
                 logger.error(
@@ -422,30 +438,30 @@ class AgentLoop:
         if action_type == "move_player":
             return await self.safe_call_tool("move_player", {
                 "direction": action.get("direction", "up")
-            })
+            }, step=self.stats.steps)
         
         elif action_type == "attack_mob":
             return await self.safe_call_tool("attack_mob", {
                 "mob_id": action.get("mob_id", 1)
-            })
+            }, step=self.stats.steps)
         
         elif action_type == "defend":
-            return await self.safe_call_tool("defend", {})
+            return await self.safe_call_tool("defend", {}, step=self.stats.steps)
         
         elif action_type == "skip_turn":
-            return await self.safe_call_tool("skip_turn", {})
+            return await self.safe_call_tool("skip_turn", {}, step=self.stats.steps)
         
         elif action_type == "use_skill":
             return await self.safe_call_tool("use_skill", {
                 "skill_id": action.get("skill_id", 1),
                 "target_x": action.get("target_x", 0),
                 "target_y": action.get("target_y", 0)
-            })
+            }, step=self.stats.steps)
         
         elif action_type == "use_item":
             return await self.safe_call_tool("use_item", {
                 "item_id": action.get("item_id", 1)
-            })
+            }, step=self.stats.steps)
         
         else:
             raise ValueError(f"Unknown action: {action_type}")
@@ -453,7 +469,6 @@ class AgentLoop:
     def _estimate_tokens(self, text: str) -> int:
         """Estimate tokens (1 word ≈ 1.3 tokens)"""
         return max(1, int(len(text.split()) * 1.3))
-        return 0
 
     async def run(self) -> GameStats:
         """Run one game from start to finish"""
@@ -530,8 +545,7 @@ class AgentLoop:
                         action = self._get_fallback(player_state)
 
                 try:
-                    raw_result = await self._execute_action(action)
-                    result = self._unwrap_mcp_result(raw_result)
+                    result = await self._execute_action(action)
                     
                     self.tool_calls_log.append({
                         "step": self.stats.steps,

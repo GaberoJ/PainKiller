@@ -23,13 +23,28 @@ jobs:
       - name: Wait for services to be ready
         run: sleep 10
 
-      - name: Check that all containers are running
+      - name: Check that containers are healthy and running
         run: |
-          if [ "$(docker ps --filter "status=running" --format "table {{.Names}}" | tail -n +2 | wc -l)" -eq 3 ]; then
-            echo "All three containers are running"
-          else
-            echo "Error: Not all containers are running"
+          RUNNING_SERVERS=$(docker ps --filter "status=running" --filter "name=mcp-server|game-service" --format "{{.Names}}" | wc -l)
+          if [ "$RUNNING_SERVERS" -ne 2 ]; then
+            echo "Error: Infrastructure servers (mcp-server or game-service) are down!"
             docker ps -a
+            exit 1
+          fi
+
+          AGENT_STATUS=$(docker inspect --format='{{.State.Status}}' agent-runner)
+          AGENT_EXIT_CODE=$(docker inspect --format='{{.State.ExitCode}}' agent-runner)
+
+          echo "Agent container status: $AGENT_STATUS (Exit code: $AGENT_EXIT_CODE)"
+
+          if [ "$AGENT_STATUS" = "running" ]; then
+            echo "Agent is still playing the game..."
+          elif [ "$AGENT_STATUS" = "exited" ] && [ "$AGENT_EXIT_CODE" -eq 0 ]; then
+            echo "Agent successfully finished the game!"
+          else
+            echo "Error: Agent container crashed or returned non-zero exit code!"
+            docker ps -a
+            docker logs agent-runner
             exit 1
           fi
 

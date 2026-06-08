@@ -134,7 +134,8 @@ def create_starting_skills() -> List[Skill]:
             fury_cost=1,
             cooldown=0,
             damage=10,
-            aoe_pattern="single"
+            aoe_pattern="single",
+            range=1
         ),
         Skill(
             id=2,
@@ -143,7 +144,8 @@ def create_starting_skills() -> List[Skill]:
             fury_cost=2,
             cooldown=1,
             damage=6,
-            aoe_pattern="line_3"
+            aoe_pattern="line_3",
+            range=2
         )
     ]
 

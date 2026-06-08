@@ -31,6 +31,7 @@ class Skill:
     current_cooldown: int = 0
     damage: int = 0
     aoe_pattern: str = "single"
+    range: int = 1
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -41,7 +42,8 @@ class Skill:
             "cooldown": self.cooldown,
             "current_cooldown": self.current_cooldown,
             "damage": self.damage,
-            "aoe_pattern": self.aoe_pattern
+            "aoe_pattern": self.aoe_pattern,
+            "range": self.range
         }
 
     def decrease_cooldown(self):
@@ -251,8 +253,6 @@ class GameState:
             self.victory = True
 
     def attack_mob(self, mob_id: int) -> Dict[str, Any]:
-        if not self.player.spend_ap(1):
-            return {"error": "No action points left. End your turn."}
         if mob_id not in self.mobs:
             return {"error": "mob not found"}
         mob = self.mobs[mob_id]
@@ -260,6 +260,8 @@ class GameState:
         mx, my = mob.position
         if abs(px - mx) + abs(py - my) != 1:
             return {"error": "mob not adjacent"}
+        if not self.player.spend_ap(1):
+            return {"error": "No action points left. End your turn."}
         base_damage = CombatSystem.calculate_base_damage()
         final_damage = CombatSystem.apply_damage_with_sin(base_damage, self.player.sin, is_dealing=True)
         actual_damage = mob.take_damage(final_damage)
@@ -279,8 +281,6 @@ class GameState:
         return result
 
     def move_player(self, direction: str) -> Dict[str, Any]:
-        if not self.player.spend_ap(1):
-            return {"error": "No action points left. End your turn."}
         dx, dy = 0, 0
         if direction == "up":
             dy = -1
@@ -296,6 +296,8 @@ class GameState:
         ny = self.player.position[1] + dy
         if not self.map.is_walkable(nx, ny):
             return {"error": "blocked by wall or out of bounds"}
+        if not self.player.spend_ap(1):
+            return {"error": "No action points left. End your turn."}
         mob = self.get_mob_at(nx, ny)
         if mob:
             return self.attack_mob(mob.id)
@@ -352,16 +354,27 @@ class GameState:
             return {"error": f"unknown item type: {item.type}"}
 
     def use_skill(self, skill_id: int, target_x: int, target_y: int) -> Dict[str, Any]:
-        if not self.player.spend_ap(1):
-            return {"error": "No action points left. End your turn."}
         skill = next((s for s in self.player.skills if s.id == skill_id), None)
         if not skill:
             return {"error": "skill not found"}
         if skill.current_cooldown > 0:
             return {"error": f"skill on cooldown ({skill.current_cooldown} turns left)"}
+        px, py = self.player.position
+        distance = abs(px - target_x) + abs(py - target_y)
+        if distance > skill.range:
+            return {"error": f"Target too far! Distance: {distance}, max range: {skill.range}"}
+
+        if target_x < 0 or target_x >= self.width or target_y < 0 or target_y >= self.height:
+            return {"error": "target coordinates out of bounds"}
+
+        if not self.player.spend_ap(1):
+            return {"error": "No action points left. End your turn."}
+
         if not self.player.spend_fury(skill.fury_cost):
             return {"error": f"not enough fury (need {skill.fury_cost})"}
-        positions = CombatSystem.get_affected_positions((target_x, target_y), skill.aoe_pattern, self.width, self.height)
+
+        positions = CombatSystem.get_affected_positions((target_x, target_y), skill.aoe_pattern, self.width,
+                                                        self.height)
         affected_mobs = []
         for x, y in positions:
             mob = self.get_mob_at(x, y)

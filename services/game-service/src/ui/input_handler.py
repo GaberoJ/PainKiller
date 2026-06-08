@@ -1,11 +1,13 @@
-import pygame
 import requests
-from constants import *
+import pygame
+from src.ui.constants import *
 
 
 class InputHandler:
-    def __init__(self):
+    def __init__(self, game_ui):
         self.base_url = GAME_SERVICE_URL
+        self.game_ui = game_ui
+        self.selected_skill = None
 
     def handle_event(self, event, ui_state, state):
         if event.type == pygame.KEYDOWN:
@@ -29,6 +31,8 @@ class InputHandler:
                 self.send_action("move", {"direction": "left"}, ui_state, state)
             elif event.key == pygame.K_RIGHT:
                 self.send_action("move", {"direction": "right"}, ui_state, state)
+            elif event.key == pygame.K_e or event.key == pygame.K_RETURN:
+                self.send_action("end_turn", {}, ui_state, state)
 
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mx, my = event.pos
@@ -37,30 +41,29 @@ class InputHandler:
             else:
                 self.handle_map_click(mx, my, ui_state, state)
 
-    def handle_panel_click(self, mx: int, my: int, ui_state: dict, state: dict):
+    def handle_panel_click(self, mx, my, ui_state, state):
         panel_left = MAP_PIXEL_WIDTH
         skill_area_top = PORTRAIT_SIZE + UI_PADDING * 2 + 44
-        if my >= skill_area_top and my <= skill_area_top + SKILL_SLOT_SIZE:
+        if skill_area_top <= my <= skill_area_top + SKILL_SLOT_SIZE:
             for i in range(4):
                 rect = pygame.Rect(panel_left + UI_PADDING + i * (SKILL_SLOT_SIZE + SKILL_GAP), skill_area_top, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE)
                 if rect.collidepoint(mx, my):
                     self.select_skill(i + 1, ui_state)
                     return
-
         inv_top = skill_area_top + SKILL_SLOT_SIZE + 84
-        if my >= inv_top and my <= inv_top + INVENTORY_SLOT_SIZE:
+        if inv_top <= my <= inv_top + INVENTORY_SLOT_SIZE:
             for i in range(6):
                 rect = pygame.Rect(panel_left + UI_PADDING + i * (INVENTORY_SLOT_SIZE + INVENTORY_GAP), inv_top, INVENTORY_SLOT_SIZE, INVENTORY_SLOT_SIZE)
                 if rect.collidepoint(mx, my):
                     self.use_inventory_slot(i + 1, ui_state, state)
                     return
 
-    def handle_map_click(self, mx: int, my: int, ui_state: dict, state: dict):
+    def handle_map_click(self, mx, my, ui_state, state):
         gx = mx // CELL_SIZE
         gy = my // CELL_SIZE
         skills = state.get("player", {}).get("skills", [])
 
-        if ui_state.get("selected_skill"):
+        if ui_state.get("selected_skill") is not None:
             slot = ui_state["selected_skill"]
             if 1 <= slot <= len(skills):
                 skill = skills[slot - 1]
@@ -81,11 +84,11 @@ class InputHandler:
 
         ui_state["message"] = "Use arrows to move, select a skill or item"
 
-    def select_skill(self, n: int, ui_state: dict):
+    def select_skill(self, n, ui_state):
         ui_state["selected_skill"] = n
         ui_state["message"] = f"Skill {n} selected"
 
-    def use_inventory_slot(self, slot: int, ui_state: dict, state: dict):
+    def use_inventory_slot(self, slot, ui_state, state):
         inv = state.get("player", {}).get("inventory", [])
         if 0 < slot <= len(inv):
             item = inv[slot - 1]
@@ -95,7 +98,7 @@ class InputHandler:
                 return
         ui_state["message"] = "Empty inventory slot"
 
-    def is_adjacent_to_player(self, player: dict, x: int, y: int) -> bool:
+    def is_adjacent_to_player(self, player, x, y):
         pos = player.get("position")
         if isinstance(pos, dict):
             px, py = pos.get("x", 0), pos.get("y", 0)
@@ -103,7 +106,7 @@ class InputHandler:
             px, py = pos
         return abs(px - x) + abs(py - y) == 1
 
-    def find_mob_id_at(self, mobs: list, x: int, y: int):
+    def find_mob_id_at(self, mobs, x, y):
         for mob in mobs:
             pos = mob.get("position")
             if isinstance(pos, dict):
@@ -114,38 +117,30 @@ class InputHandler:
                     return mob.get("id")
         return None
 
-    def send_action(self, endpoint: str, payload: dict, ui_state: dict, state: dict | None = None):
-        """POST action and immediately refresh state to reduce perceived lag.
-
-        If `state` dict is provided, it will be updated in-place with the new /state response.
-        """
+    def send_action(self, endpoint, payload, ui_state, state):
         url = f"{self.base_url}/{endpoint}"
         try:
-            # log outgoing action
-            ui_state.setdefault('action_log', []).append(f"-> {endpoint} {payload}")
+            ui_state.setdefault("action_log", []).append(f"-> {endpoint} {payload}")
             r = requests.post(url, json=payload, timeout=3)
             if r.status_code == 200:
-                # attempt to fetch latest state immediately
-                try:
-                    s = requests.get(f"{self.base_url}/state", timeout=2)
-                    if s.status_code == 200:
-                        if state is not None:
-                            state.clear()
-                            state.update(s.json())
-                        ui_state["message"] = r.json().get("message", "Action OK")
-                        ui_state.setdefault('action_log', []).append(f"<- {r.json().get('message','ok')}")
-                        return
-                except Exception:
-                    pass
-                ui_state["message"] = r.json().get("message", "Action successful")
-                ui_state.setdefault('action_log', []).append(f"<- {r.json().get('message','success')}")
+                data = r.json()
+                if endpoint == "end_turn":
+                    mob_actions = data.get("mob_actions", [])
+                    if mob_actions:
+                        self.game_ui.animate_mob_actions(mob_actions)
+                    else:
+                        self.game_ui.refresh_state()
+                else:
+                    self.game_ui.refresh_state()
+                    ui_state["message"] = data.get("message", "Action OK")
+                    ui_state.setdefault("action_log", []).append(f"<- {data.get('message','ok')}")
             else:
                 try:
                     error = r.json().get("detail", r.text)
                 except Exception:
                     error = r.text
                 ui_state["message"] = f"Error: {error}"
-                ui_state.setdefault('action_log', []).append(f"! {error}")
+                ui_state.setdefault("action_log", []).append(f"! {error}")
         except Exception as e:
             ui_state["message"] = f"Connection failed: {e}"
-            ui_state.setdefault('action_log', []).append(f"! Connection failed: {e}")
+            ui_state.setdefault("action_log", []).append(f"! Connection failed: {e}")

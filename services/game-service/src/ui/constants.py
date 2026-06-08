@@ -3,15 +3,14 @@
 # Fit a 1080px width: map + panel should not exceed 1080
 # Keep GRID_WIDTH=20 and compute cell to fit: choose CELL_SIZE=40 -> MAP=800
 CELL_SIZE = 40
-GRID_WIDTH = 20
-GRID_HEIGHT = 20
+GRID_WIDTH = 12
+GRID_HEIGHT = 12
 MAP_PIXEL_WIDTH = GRID_WIDTH * CELL_SIZE
 MAP_PIXEL_HEIGHT = GRID_HEIGHT * CELL_SIZE
 
 # Narrow panel to fit 1080 total width
 PANEL_WIDTH = 280
 WINDOW_WIDTH = MAP_PIXEL_WIDTH + PANEL_WIDTH
-# Minimum height
 WINDOW_HEIGHT = max(MAP_PIXEL_HEIGHT, 800)
 
 UI_PADDING = 16

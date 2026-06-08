@@ -4,11 +4,11 @@ from state import Map, Mob, Item, Player, Skill, GameState
 
 
 def generate_room(seed: int = 42, difficulty: int = 1) -> Tuple[Map, List[Mob], List[Item]]:
-    """Генерирует комнату 20x20 со стенами, мобами и предметами."""
+    """Генерирует комнату 12x12 со стенами, мобами и предметами."""
     random.seed(seed)
 
-    width = 20
-    height = 20
+    width = 12
+    height = 12
 
     walls = [[False for _ in range(width)] for _ in range(height)]
 
@@ -19,7 +19,7 @@ def generate_room(seed: int = 42, difficulty: int = 1) -> Tuple[Map, List[Mob], 
         walls[y][0] = True
         walls[y][width - 1] = True
 
-    num_internal_walls = random.randint(3, 6)
+    num_internal_walls = random.randint(2, 4)
     for _ in range(num_internal_walls):
         wx = random.randint(2, width - 3)
         wy = random.randint(2, height - 3)
@@ -47,26 +47,36 @@ def generate_room(seed: int = 42, difficulty: int = 1) -> Tuple[Map, List[Mob], 
             attack = 4
             armor = 0
             ai_type = "basic"
+            ap = 3
+            max_ap = 3
         elif mob_type == "chain_spirit":
             hp = 8
             attack = 5
             armor = 0
             ai_type = "basic"
+            ap = 3
+            max_ap = 3
         elif mob_type == "bone_archer":
             hp = 10
             attack = 3
             armor = 0
             ai_type = "basic"
+            ap = 3
+            max_ap = 3
         elif mob_type == "doubter":
             hp = 20
             attack = 6
             armor = 1
             ai_type = "llm"
+            ap = 3
+            max_ap = 3
         else:
             hp = 10
             attack = 3
             armor = 0
             ai_type = "basic"
+            ap = 3
+            max_ap = 3
 
         mob = Mob(
             id=i + 1,
@@ -76,13 +86,15 @@ def generate_room(seed: int = 42, difficulty: int = 1) -> Tuple[Map, List[Mob], 
             position=(x, y),
             attack_damage=attack,
             armor=armor,
-            ai_type=ai_type
+            ai_type=ai_type,
+            ap=ap,
+            max_ap=max_ap
         )
         mobs.append(mob)
 
     items = []
     item_types = ["health_potion", "sin_potion", "grenade"]
-    num_items = random.randint(1, 3)
+    num_items = random.randint(1, 2)
 
     for i in range(num_items):
         while True:
@@ -122,7 +134,8 @@ def create_starting_skills() -> List[Skill]:
             fury_cost=1,
             cooldown=0,
             damage=10,
-            aoe_pattern="single"
+            aoe_pattern="single",
+            range=1
         ),
         Skill(
             id=2,
@@ -131,7 +144,8 @@ def create_starting_skills() -> List[Skill]:
             fury_cost=2,
             cooldown=1,
             damage=6,
-            aoe_pattern="line_3"
+            aoe_pattern="line_3",
+            range=2
         )
     ]
 
@@ -149,8 +163,8 @@ def create_starting_items() -> List[Item]:
     ]
 
 
-def create_starting_player(map_width: int = 20, map_height: int = 20) -> Player:
-    """Создаёт начальное состояние игрока в центре карты."""
+def create_starting_player(map_width: int = 12, map_height: int = 12) -> Player:
+    """Создаёт начальное состояние игрока в центре карты с AP=3."""
     center_x = map_width // 2
     center_y = map_height // 2
     return Player(
@@ -162,7 +176,9 @@ def create_starting_player(map_width: int = 20, map_height: int = 20) -> Player:
         fury=5,
         max_fury=10,
         sin=0,
-        armor=0
+        armor=0,
+        ap=5,
+        max_ap=5
     )
 
 

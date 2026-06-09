@@ -2,8 +2,6 @@ import logging
 import json
 from datetime import datetime
 
-import os
-
 logger = logging.getLogger(__name__)
 
 
@@ -13,12 +11,11 @@ class ToolCallLogger:
     def __init__(self, log_file: str = "logs/tool_calls.jsonl"):
         self.log_file = log_file
     
-    def log_tool_call(self, tool_name: str, arguments: dict, result: dict, step: int):
+    def log_tool_call(self, tool_name: str, arguments: dict, result: dict):
         """Логировать вызов tool'а"""
         
         log_entry = {
             "timestamp": datetime.now().isoformat(),
-            "step": step,
             "tool": tool_name,
             "arguments": arguments,
             "result": result

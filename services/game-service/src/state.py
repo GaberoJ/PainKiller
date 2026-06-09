@@ -399,7 +399,7 @@ class GameState:
             self.player.armor = 0
 
     def process_mob_turns(self) -> Dict[str, Any]:
-        from enemy_logic import basic_mob_action
+        from enemy_logic import basic_mob_action, find_path_to_player, distance
         from llm_mob import llm_mob_action
 
         self.reset_armor()
@@ -425,33 +425,8 @@ class GameState:
                 action_type = action.get("action") if "action" in action else action.get("type")
 
                 if action_type == "attack":
-                    damage = CombatSystem.apply_damage_with_sin(
-                        mob.attack_damage, self.player.sin, is_dealing=False
-                    )
-                    self.player.take_damage(damage)
-                    actions.append({
-                        "mob_id": mob.id,
-                        "action": "attack",
-                        "damage": damage,
-                        "player_hp": self.player.hp
-                    })
-                    mob.ap -= 1
-
-                elif action_type == "move":
-                    new_pos = action.get("new_position")
-                    if new_pos and self.map.is_walkable(new_pos[0], new_pos[1]) and tuple(new_pos) != mob.position:
-                        actions.append({
-                            "mob_id": mob.id,
-                            "action": "move",
-                            "from": {"x": old_pos[0], "y": old_pos[1]},
-                            "to": {"x": new_pos[0], "y": new_pos[1]}
-                        })
-                        self.mobs[mob.id].position = tuple(new_pos)
-                        mob.ap -= 1
-                    else:
-                        damage = CombatSystem.apply_damage_with_sin(
-                            mob.attack_damage, self.player.sin, is_dealing=False
-                        )
+                    if distance(mob.position, self.player.position) == 1:
+                        damage = CombatSystem.apply_damage_with_sin(mob.attack_damage, self.player.sin, is_dealing=False)
                         self.player.take_damage(damage)
                         actions.append({
                             "mob_id": mob.id,
@@ -460,10 +435,103 @@ class GameState:
                             "player_hp": self.player.hp
                         })
                         mob.ap -= 1
+                    else:
+                        step = find_path_to_player(mob.position, self.player.position, self)
+                        if step:
+                            dx, dy = step
+                            new_pos = (mob.position[0] + dx, mob.position[1] + dy)
+                            if self.map.is_walkable(new_pos[0], new_pos[1]) and not self.get_mob_at(new_pos[0], new_pos[1]):
+                                actions.append({
+                                    "mob_id": mob.id,
+                                    "action": "move",
+                                    "from": {"x": mob.position[0], "y": mob.position[1]},
+                                    "to": {"x": new_pos[0], "y": new_pos[1]}
+                                })
+                                self.mobs[mob.id].position = new_pos
+                                mob.ap -= 1
+                            else:
+                                continue
+                        else:
+                            continue
+
+                elif action_type == "move":
+                    direction = action.get("direction")
+                    if direction:
+                        dx, dy = 0, 0
+                        if direction == "up":
+                            dy = -1
+                        elif direction == "down":
+                            dy = 1
+                        elif direction == "left":
+                            dx = -1
+                        elif direction == "right":
+                            dx = 1
+                        else:
+                            damage = CombatSystem.apply_damage_with_sin(
+                                mob.attack_damage, self.player.sin, is_dealing=False
+                            )
+                            self.player.take_damage(damage)
+                            actions.append({
+                                "mob_id": mob.id,
+                                "action": "attack",
+                                "damage": damage,
+                                "player_hp": self.player.hp
+                            })
+                            mob.ap -= 1
+                            continue
+
+                        new_x = old_pos[0] + dx
+                        new_y = old_pos[1] + dy
+                        new_pos = (new_x, new_y)
+
+                        if self.map.is_walkable(new_x, new_y) and new_pos != old_pos and not self.get_mob_at(new_x, new_y):
+                            actions.append({
+                                "mob_id": mob.id,
+                                "action": "move",
+                                "from": {"x": old_pos[0], "y": old_pos[1]},
+                                "to": {"x": new_x, "y": new_y}
+                            })
+                            self.mobs[mob.id].position = new_pos
+                            mob.ap -= 1
+                        else:
+                            damage = CombatSystem.apply_damage_with_sin(
+                                mob.attack_damage, self.player.sin, is_dealing=False
+                            )
+                            self.player.take_damage(damage)
+                            actions.append({
+                                "mob_id": mob.id,
+                                "action": "attack",
+                                "damage": damage,
+                                "player_hp": self.player.hp
+                            })
+                            mob.ap -= 1
+                    else:
+                        new_pos = action.get("new_position")
+                        if new_pos and self.map.is_walkable(new_pos[0], new_pos[1]) and tuple(new_pos) != mob.position:
+                            actions.append({
+                                "mob_id": mob.id,
+                                "action": "move",
+                                "from": {"x": old_pos[0], "y": old_pos[1]},
+                                "to": {"x": new_pos[0], "y": new_pos[1]}
+                            })
+                            self.mobs[mob.id].position = tuple(new_pos)
+                            mob.ap -= 1
+                        else:
+                            damage = CombatSystem.apply_damage_with_sin(
+                                mob.attack_damage, self.player.sin, is_dealing=False
+                            )
+                            self.player.take_damage(damage)
+                            actions.append({
+                                "mob_id": mob.id,
+                                "action": "attack",
+                                "damage": damage,
+                                "player_hp": self.player.hp
+                            })
+                            mob.ap -= 1
 
                 elif action_type == "heal":
                     target_id = action.get("target_mob_id")
-                    if target_id and target_id in self.mobs:
+                    if target_id and target_id in self.mobs and target_id != mob.id:
                         target = self.mobs[target_id]
                         heal_amount = min(8, target.max_hp - target.hp)
                         target.hp += heal_amount
@@ -489,11 +557,9 @@ class GameState:
 
                 elif action_type == "empower":
                     target_id = action.get("target_mob_id")
-                    if target_id and target_id in self.mobs:
+                    if target_id and target_id in self.mobs and target_id != mob.id:
                         target_mob = self.mobs[target_id]
-                        damage = CombatSystem.apply_damage_with_sin(
-                            target_mob.attack_damage, self.player.sin, is_dealing=False
-                        )
+                        damage = CombatSystem.apply_damage_with_sin(target_mob.attack_damage, self.player.sin, is_dealing=False)
                         self.player.take_damage(damage)
                         actions.append({
                             "mob_id": mob.id,

@@ -74,6 +74,8 @@ class MCPHandler:
                 result = await self.game_client.defend()
             elif tool_name == "skip_turn":
                 result = await self.game_client.skip_turn()
+            elif tool_name == "end_turn":
+                result = await self.game_client.end_turn()
             else:
                 return {"content": [{"type": "text", "text": f"Error: unknown player tool '{tool_name}'"}], "isError": True}
 
@@ -107,7 +109,17 @@ class MCPHandler:
                 result = {"action": "attack"}
             elif tool_name == "mob_move":
                 tx = arguments.get("target_x")
-                ty = arguments.get("target_y")
+                ty = arguments.get("target_y")                
+                curr_pos = current_mob.get("position", [0, 0])
+                cx, cy = curr_pos[0], curr_pos[1]                
+                if abs(tx - cx) > 1 or abs(ty - cy) > 1:
+                    return {
+                        "content": [{
+                            "type": "text", 
+                            "text": f"Error: Invalid move. You are at [{cx}, {cy}]. You can only step into an adjacent cell. You tried to jump to [{tx}, {ty}]."
+                        }], 
+                        "isError": True
+                    }
                 result = {"action": "move", "new_position": [tx, ty]}
             elif tool_name == "mob_heal":
                 result = {"action": "heal", "target_mob_id": arguments.get("target_mob_id")}

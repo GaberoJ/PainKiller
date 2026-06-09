@@ -64,6 +64,11 @@ PLAYER_TOOLS = [
         "name": "skip_turn",
         "description": "Skip this turn and recover 2 HP",
         "inputSchema": {"type": "object", "properties": {}, "required": []}
+    },
+    {
+        "name": "end_turn",
+        "description": "End the player's turn and hand over control to the mobs. MUST be called when action points are depleted (AP = 0).",
+        "inputSchema": {"type": "object", "properties": {}, "required": []}
     }
 ]
 

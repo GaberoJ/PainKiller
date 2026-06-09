@@ -216,3 +216,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Логи tool calls
+logs/
+tool_calls*.jsonl
+*.jsonl

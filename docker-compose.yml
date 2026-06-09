@@ -36,6 +36,8 @@ services:
     restart: no
     depends_on:
       - mcp-server
+    volumes:
+      - ./logs:/app/logs
 
 networks:
   app-network:

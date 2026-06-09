@@ -108,19 +108,8 @@ class MCPHandler:
             elif tool_name == "mob_attack":
                 result = {"action": "attack"}
             elif tool_name == "mob_move":
-                tx = arguments.get("target_x")
-                ty = arguments.get("target_y")                
-                curr_pos = current_mob.get("position", [0, 0])
-                cx, cy = curr_pos[0], curr_pos[1]                
-                if abs(tx - cx) > 1 or abs(ty - cy) > 1:
-                    return {
-                        "content": [{
-                            "type": "text", 
-                            "text": f"Error: Invalid move. You are at [{cx}, {cy}]. You can only step into an adjacent cell. You tried to jump to [{tx}, {ty}]."
-                        }], 
-                        "isError": True
-                    }
-                result = {"action": "move", "new_position": [tx, ty]}
+                direction = arguments.get("direction")
+                result = {"action": "move", "direction": direction}
             elif tool_name == "mob_heal":
                 result = {"action": "heal", "target_mob_id": arguments.get("target_mob_id")}
             elif tool_name == "mob_empower":

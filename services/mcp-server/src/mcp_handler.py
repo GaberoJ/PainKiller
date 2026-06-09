@@ -1,3 +1,5 @@
+# services/mcp-server/src/mcp_handler.py
+
 import json
 import httpx
 import logging
@@ -5,16 +7,13 @@ from typing import Any, Dict, Optional
 from src.tools import get_tools
 from src.game_client import GameClient
 
-
 logger = logging.getLogger(__name__)
-
 
 class MCPHandler:
     def __init__(self, game_client: GameClient):
         self.game_client = game_client
-        self.tools = get_tools()
 
-    async def handle_request(self, request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    async def handle_request(self, request: Dict[str, Any], client_type: str = "player", mob_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
         method = request.get("method")
         req_id = request.get("id")
         params = request.get("params", {})
@@ -22,9 +21,12 @@ class MCPHandler:
         if method == "initialize":
             result = self._handle_initialize()
         elif method == "tools/list":
-            result = self._handle_tools_list()
+            result = {"tools": get_tools(client_type)}
         elif method == "tools/call":
-            result = await self._handle_tools_call(params)
+            if client_type == "mob":
+                result = await self._handle_mob_tools_call(params, mob_id)
+            else:
+                result = await self._handle_player_tools_call(params)
         else:
             return {
                 "jsonrpc": "2.0",
@@ -44,10 +46,7 @@ class MCPHandler:
             "capabilities": {"tools": {}}
         }
 
-    def _handle_tools_list(self) -> Dict[str, Any]:
-        return {"tools": self.tools}
-
-    async def _handle_tools_call(self, params: Dict[str, Any]) -> Dict[str, Any]:
+    async def _handle_player_tools_call(self, params: Dict[str, Any]) -> Dict[str, Any]:
         tool_name = params.get("name")
         arguments = params.get("arguments", {})
 
@@ -55,7 +54,6 @@ class MCPHandler:
             if tool_name == "get_player_state":
                 state = await self.game_client.get_state()
                 result = state.get("player", {})
-                
             elif tool_name == "get_map":
                 state = await self.game_client.get_state()
                 result = {
@@ -63,56 +61,62 @@ class MCPHandler:
                     "mobs": state.get("mobs", []),
                     "items": state.get("items", [])
                 }
-                
             elif tool_name == "move_player":
                 direction = arguments.get("direction")
-                if not direction or direction not in ["up", "down", "left", "right"]:
-                    return {"content": [{"type": "text", "text": f"Error: invalid direction '{direction}'"}], "isError": True}
                 result = await self.game_client.move_player(direction)
-                
             elif tool_name == "attack_mob":
-                mob_id = arguments.get("mob_id")
-                if mob_id is None:
-                    return {"content": [{"type": "text", "text": "Error: missing mob_id"}], "isError": True}
-                result = await self.game_client.attack_mob(mob_id)
-                
+                result = await self.game_client.attack_mob(arguments.get("mob_id"))
             elif tool_name == "use_skill":
-                skill_id = arguments.get("skill_id")
-                tx = arguments.get("target_x")
-                ty = arguments.get("target_y")
-                if None in (skill_id, tx, ty):
-                    return {"content": [{"type": "text", "text": "Error: missing skill_id, target_x, or target_y"}], "isError": True}
-                result = await self.game_client.use_skill(skill_id, tx, ty)
-                
+                result = await self.game_client.use_skill(arguments.get("skill_id"), arguments.get("target_x"), arguments.get("target_y"))
             elif tool_name == "use_item":
-                item_id = arguments.get("item_id")
-                if item_id is None:
-                    return {"content": [{"type": "text", "text": "Error: missing item_id"}], "isError": True}
-                result = await self.game_client.use_item(item_id)
-                
+                result = await self.game_client.use_item(arguments.get("item_id"))
             elif tool_name == "defend":
                 result = await self.game_client.defend()
-                
             elif tool_name == "skip_turn":
                 result = await self.game_client.skip_turn()
-                
             else:
-                return {"content": [{"type": "text", "text": f"Error: unknown tool '{tool_name}'"}], "isError": True}
+                return {"content": [{"type": "text", "text": f"Error: unknown player tool '{tool_name}'"}], "isError": True}
 
-            return {
-                "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}],
-                "isError": False
-            }
-
-        except httpx.HTTPStatusError as e:
-            logger.error(f"Game service returned an error: {e}")
-            return {
-                "content": [{"type": "text", "text": f"Game Service Error: HTTP {e.response.status_code}"}],
-                "isError": True
-            }
+            return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}], "isError": False}
         except Exception as e:
-            logger.error(f"Tool call failed: {e}")
-            return {
-                "content": [{"type": "text", "text": f"Error: {str(e)}"}],
-                "isError": True
-            }
+            return {"content": [{"type": "text", "text": f"Error: {str(e)}"}], "isError": True}
+
+    async def _handle_mob_tools_call(self, params: Dict[str, Any], mob_id: int) -> Dict[str, Any]:
+        tool_name = params.get("name")
+        arguments = params.get("arguments", {})
+
+        try:
+            state = await self.game_client.get_state()
+            current_mob = next((m for m in state.get("mobs", []) if m["id"] == mob_id), None)
+            
+            if not current_mob:
+                return {"content": [{"type": "text", "text": f"Error: Mob with ID {mob_id} is dead or not found"}], "isError": True}
+
+            if tool_name == "get_mob_state":
+                return {"content": [{"type": "text", "text": json.dumps(current_mob, ensure_ascii=False)}], "isError": False}
+
+            elif tool_name == "get_map":
+                result = {
+                    "map": state.get("map", {}),
+                    "player_position": state.get("player", {}).get("position"),
+                    "allies": [m for m in state.get("mobs", []) if m["id"] != mob_id]
+                }
+                return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}], "isError": False}
+
+            elif tool_name == "mob_attack":
+                result = {"action": "attack"}
+            elif tool_name == "mob_move":
+                tx = arguments.get("target_x")
+                ty = arguments.get("target_y")
+                result = {"action": "move", "new_position": [tx, ty]}
+            elif tool_name == "mob_heal":
+                result = {"action": "heal", "target_mob_id": arguments.get("target_mob_id")}
+            elif tool_name == "mob_empower":
+                result = {"action": "empower", "target_mob_id": arguments.get("target_mob_id")}
+            else:
+                return {"content": [{"type": "text", "text": f"Error: unknown mob tool '{tool_name}'"}], "isError": True}
+
+            return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}], "isError": False}
+
+        except Exception as e:
+            return {"content": [{"type": "text", "text": f"Error: {str(e)}"}], "isError": True}

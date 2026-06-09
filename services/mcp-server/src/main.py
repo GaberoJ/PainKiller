@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import uuid
+import json
 from contextlib import asynccontextmanager
 import uvicorn
 
@@ -38,9 +39,19 @@ app = FastAPI(lifespan=lifespan)
 async def sse_endpoint(request: Request):
     session_id = str(uuid.uuid4())
     queue = asyncio.Queue()
-    sessions[session_id] = queue
+    
+    client_type = request.query_params.get("client_type", "player")
+    mob_id = request.query_params.get("mob_id")
+    if mob_id:
+        mob_id = int(mob_id)
+        
+    sessions[session_id] = {
+        "queue": queue,
+        "client_type": client_type,
+        "mob_id": mob_id
+    }
 
-    logger.info(f"SSE session created: {session_id}")
+    logger.info(f"SSE session created: {session_id} | Type: {client_type} | MobID: {mob_id}")
 
     async def event_generator():
         try:
@@ -75,14 +86,19 @@ async def messages_endpoint(request: Request):
             content={"error": "Invalid or missing sessionId"}
         )
 
-    logger.info(f"Received message for session {session_id}: {body.get('method')}")
+    session_ctx = sessions[session_id]
+    logger.info(f"Received message for session {session_id} ({session_ctx['client_type']}): {body.get('method')}")
 
-    response = await mcp_handler.handle_request(body)
+    response = await mcp_handler.handle_request(
+        body, 
+        client_type=session_ctx["client_type"], 
+        mob_id=session_ctx["mob_id"]
+    )
 
-    if session_id in sessions:
-        await sessions[session_id].put({
+    if session_id in sessions and response is not None:
+        await session_ctx["queue"].put({
             "event": "message",
-            "data": response
+            "data": json.dumps(response, ensure_ascii=False) 
         })
 
     return {"status": "ok"}

@@ -50,3 +50,6 @@ class GameClient:
 
     async def use_item(self, item_id: int) -> Dict[str, Any]:
         return await self._post("/action/use_item", {"item_id": item_id})
+    
+    async def end_turn(self) -> Dict[str, Any]:
+        return await self._post("/end_turn")

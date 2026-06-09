@@ -90,14 +90,13 @@ MOB_TOOLS = [
     },
     {
         "name": "mob_move",
-        "description": "Move exactly 1 cell towards the specified delta coordinates",
+        "description": "Move the mob exactly 1 cell in the specified direction.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "target_x": {"type": "integer", "description": "Target X coordinate to step into"},
-                "target_y": {"type": "integer", "description": "Target Y coordinate to step into"}
+                "direction": {"type": "string", "enum": ["up", "down", "left", "right"], "description": "Direction to step into"}
             },
-            "required": ["target_x", "target_y"]
+            "required": ["direction"]
         }
     },
     {

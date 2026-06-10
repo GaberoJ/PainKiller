@@ -5,6 +5,7 @@ import asyncio
 import httpx
 import logging
 import os
+from urllib.parse import urlparse, urlunparse
 
 logger = logging.getLogger(__name__)
 
@@ -12,8 +13,32 @@ MCP_SERVER_URL = os.getenv("MCP_SERVER_URL", "http://mcp-server:5001")
 
 class MCPClient:
     def __init__(self, base_url: str = MCP_SERVER_URL):
-        self.base_url = base_url.rstrip("/")
+        """
+        base_url can be either:
+        - http://mcp-server:5001
+        - http://mcp-server:5001?client_type=mob&mob_id=123
+
+        Query params are preserved for /sse, but not for /messages.
+        """
+        parsed = urlparse(base_url)
+
+        self.base_url = urlunparse(
+            (
+                parsed.scheme,
+                parsed.netloc,
+                parsed.path.rstrip("/"),
+                parsed.params,
+                "",
+                parsed.fragment,
+            )
+        ).rstrip("/")
+
+        self.query = parsed.query
+
         self.sse_url = f"{self.base_url}/sse"
+        if self.query:
+            self.sse_url = f"{self.sse_url}?{self.query}"
+
         self.messages_url = f"{self.base_url}/messages"
         self.client = httpx.AsyncClient(timeout=30.0)
         

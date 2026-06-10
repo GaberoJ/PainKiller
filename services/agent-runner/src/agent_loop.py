@@ -5,6 +5,8 @@ from collections import deque
 from dataclasses import dataclass
 from typing import List, Dict, Any, Optional, Tuple
 
+from logger import ToolCallLogger
+
 logger = logging.getLogger(__name__)
 
 
@@ -40,7 +42,7 @@ class AgentLoop:
         self.retry_backoff = retry_backoff
 
         self.stats = GameStats()
-        self.tool_calls_log: List[Dict[str, Any]] = []
+        self.tool_call_logger = ToolCallLogger()
 
         self.recent_fails = deque(maxlen=7)
 
@@ -74,10 +76,22 @@ class AgentLoop:
     async def safe_call_tool(self, name, arguments):
         for attempt in range(1, self.retry_attempts + 1):
             try:
-                return await self.mcp_client.call_tool(
+                raw_result = await self.mcp_client.call_tool(
                     name,
                     arguments
                 )
+                result = self._unwrap_mcp_result(raw_result)
+
+                try:
+                    self.tool_call_logger.log_tool_call(
+                        tool_name=name,
+                        arguments=arguments,
+                        result=result,
+                    )
+                except Exception as log_error:
+                    logger.error(f"Failed to log tool call: {log_error}")
+
+                return result
 
             except Exception as e:
                 logger.error(
@@ -94,6 +108,19 @@ class AgentLoop:
         )
 
         return None
+    
+    def _occupied_positions(self, player_state: dict, game_map: dict) -> set[Tuple[int, int]]:
+        occupied: set[Tuple[int, int]] = set()
+
+        pos = player_state.get("position", {"x": 0, "y": 0})
+        x, y = pos.get("x", 0), pos.get("y", 0)
+        occupied.add((x, y))
+
+        for mob in game_map.get("mobs", []):
+            mpos = mob.get("position")
+            mx, my = mpos.get("x", 0), mpos.get("y", 0)
+            occupied.add((mx, my))
+        return occupied
     
     def _get_available_directions(self, player_state: dict, game_map: dict) -> list:
         pos = player_state.get("position", {"x": 0, "y": 0})
@@ -112,8 +139,9 @@ class AgentLoop:
         }
         
         available = []
+        occupied = self._occupied_positions(player_state, game_map)
         for direction, (new_x, new_y) in directions.items():
-            if 0 <= new_x < width and 0 <= new_y < height and not walls[y][x]:
+            if 0 <= new_x < width and 0 <= new_y < height and not walls[new_y][new_x] and not (new_x, new_y) in occupied:
                 available.append(direction)
         return available
     
@@ -140,12 +168,20 @@ class AgentLoop:
                     positions.append((cx + dx, cy + dy))
         return [(x, y) for x, y in positions if 0 <= x < width and 0 <= y < height]
     
-    def _get_skill_targets(self, skill: dict, mobs: list[dict], width: int = 20, height: int = 20) -> dict:
+    def _get_cells_in_range(self, pos: dict, cells_range: int, width: int, height: int) -> list[tuple[int, int]]:
+        px, py = pos.get("x", 0), pos.get("y", 0)
+        cells = []
+        for x in range(width):
+            for y in range(height):
+                if abs(px - x) + abs(py - y) <= cells_range:
+                    cells.append((x, y))
+        return cells
+    
+    def _get_skill_targets(self, pos: dict, skill: dict, mobs: list[dict], width: int = 20, height: int = 20) -> dict:
         targets = []
-        for target_mob in mobs:
-            tx = target_mob["position"]["x"]
-            ty = target_mob["position"]["y"]
-
+        skill_range = skill.get("range", 1)
+        cells_in_range = self._get_cells_in_range(pos, skill_range, width, height)
+        for tx, ty in cells_in_range:
             affected = set(self._get_affected_positions(
                 center=(tx, ty),
                 pattern=skill["aoe_pattern"],
@@ -218,12 +254,12 @@ class AgentLoop:
 
         skills = []
         for s in player_state.get("skills", []):
-            best_target = self._get_skill_targets(s, mobs, width, height)
+            best_target = self._get_skill_targets(p_pos, s, mobs, width, height)
             skills.append({
                 "id": s.get("id"),
                 "fury_cost": s.get("fury_cost"),
                 "ready": s.get("current_cooldown", 0) == 0,
-                "best_target": best_target,
+                "best_target": best_target if best_target else f"No valid targets",
             })
 
         observation = {
@@ -302,6 +338,10 @@ class AgentLoop:
             dx, dy = dxdy[direction]
             if not self._is_walkable(px + dx, py + dy, game_map):
                 return False, "move leads into wall or off-map"
+            
+            occupied = self._occupied_positions(player_state, game_map)
+            if (px + dx, py + dy) in occupied:
+                return False, f"move leads into occupied cell"
 
         elif action_type == "attack_mob":
             mob_id = action.get("mob_id")
@@ -337,6 +377,12 @@ class AgentLoop:
                 height = map.get("height", 0)
                 if tx < 0 or ty < 0 or tx >= width or ty >= height:
                     return False, "target coordinates out of bounds"
+                
+            skill_range = skill.get("range", 1)
+            if skill_range > 0:
+                dist = abs(tx - px) + abs(ty - py)
+                if dist > skill_range:
+                    return False, f"target too far, distance is {dist} but skill range is {skill_range}"
 
         elif action_type == "use_item":
             item_id = action.get("item_id")
@@ -346,7 +392,7 @@ class AgentLoop:
             if not item:
                 return False, "item not in inventory"
 
-        elif action_type in {"defend", "skip_turn"}:
+        elif action_type in {"defend", "skip_turn", "end_turn"}:
             pass
         else:
             return False, f"unknown action type: {action_type}"
@@ -435,6 +481,9 @@ class AgentLoop:
         elif action_type == "skip_turn":
             return await self.safe_call_tool("skip_turn", {})
         
+        elif action_type == "end_turn":
+            return await self.safe_call_tool("end_turn", {})
+        
         elif action_type == "use_skill":
             return await self.safe_call_tool("use_skill", {
                 "skill_id": action.get("skill_id", 1),
@@ -453,23 +502,16 @@ class AgentLoop:
     def _estimate_tokens(self, text: str) -> int:
         """Estimate tokens (1 word ≈ 1.3 tokens)"""
         return max(1, int(len(text.split()) * 1.3))
-        return 0
 
     async def run(self) -> GameStats:
         """Run one game from start to finish"""
         
         logger.info("Starting game...")
         self.stats = GameStats()
-        self.tool_calls_log = []
         self.bootstrap_sent = False
         self.recent_fails.clear()
         
-        try:
-            tools = await self.safe_call_tool("tools/list", {})
-            if tools is None:
-                logger.warning("Could not get tools list")
-                return self.stats
-            
+        try:           
             while (
                 self.stats.steps < self.max_steps
                 and self.stats.tokens_used < self.max_tokens
@@ -506,8 +548,11 @@ class AgentLoop:
                 llm_state = self._build_state(player_state, game_map)
                 tokens_used = 0
                 try:
-                    action = self.llm_client.call(llm_state, max_tokens=500)
-                    tokens_used = self._estimate_tokens(json.dumps(llm_state, ensure_ascii=False) + json.dumps(action, ensure_ascii=False))
+                    if player_state.get("ap") <= 0:
+                        action = {"action": "end_turn"}
+                    else:
+                        action = self.llm_client.call(llm_state, max_tokens=500)
+                        tokens_used = self._estimate_tokens(json.dumps(llm_state, ensure_ascii=False) + json.dumps(action, ensure_ascii=False))
 
                 except Exception as e:
                     logger.warning(f"LLM error: {e}. Switching to smart fallback.")
@@ -530,14 +575,8 @@ class AgentLoop:
                         action = self._get_fallback(player_state)
 
                 try:
-                    raw_result = await self._execute_action(action)
-                    result = self._unwrap_mcp_result(raw_result)
+                    result = await self._execute_action(action)
                     
-                    self.tool_calls_log.append({
-                        "step": self.stats.steps,
-                        "action": action,
-                        "result": result
-                    })
                     logger.info(
                         f"[STEP {self.stats.steps + 1}] "
                         f"action={action.get('action')} "
@@ -565,12 +604,5 @@ class AgentLoop:
         except Exception as e:
             logger.error(f"Unexpected error in game loop: {e}", exc_info=True)
             self.stats.errors += 1
-
-        logger.info(
-            f"Game ended: Victory={self.stats.victory}, "
-            f"Steps={self.stats.steps}, Tokens={self.stats.tokens_used}, "
-            f"Final HP={self.stats.final_hp}, Final Sin={self.stats.final_sin},"
-            f"Errors={self.stats.errors}"
-        )
 
         return self.stats

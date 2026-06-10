@@ -2,13 +2,17 @@ import os
 import asyncio
 import logging
 import random
+from contextlib import asynccontextmanager, suppress
 
 from dotenv import load_dotenv
+from fastapi import FastAPI
+import uvicorn
 
 from config import AgentConfig
 from mcp_client import MCPClient
 from llm_client import get_llm_provider
 from agent_loop import AgentLoop
+from mob_loop import MobLoop
 
 load_dotenv()
 
@@ -19,11 +23,19 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
+mcp_client = None
+llm_client = None
+agent_loop = None
+mob_loop = None
+config = None
+agent_task = None
 
-async def main():
-    """Main entry point for the agent runner"""
-    
-    await asyncio.sleep(5)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global mcp_client, llm_client, agent_loop, mob_loop, config, agent_task
+
+    await asyncio.sleep(2)
 
     try:
         config = AgentConfig()
@@ -36,7 +48,7 @@ async def main():
         )
     except Exception as e:
         logger.error(f"Config error: {e}")
-        return 1
+        raise
 
     seed = int(os.getenv("SEED", 42))
     random.seed(seed)
@@ -51,7 +63,7 @@ async def main():
         logger.info(f"Available {len(tools)} tools from MCP server")
     except Exception as e:
         logger.error(f"MCP connection failed: {e}")
-        return 1
+        raise
 
     try:
         llm_client = get_llm_provider(
@@ -62,34 +74,70 @@ async def main():
             yandex_api_key=config.yandex_api_key,
             yandex_folder_id=config.yandex_folder_id
         )
+
+        mob_llm_client = get_llm_provider(
+            config.llm_provider,
+            openai_api_key=config.openai_api_key,
+            openai_api_base=config.openai_api_base,
+            llm_model=config.llm_model,
+            yandex_api_key=config.yandex_api_key,
+            yandex_folder_id=config.yandex_folder_id,
+            is_mob=True
+        )
+        
         logger.info(f"LLM provider: {llm_client.name}")
     except Exception as e:
         logger.error(f"LLM provider error: {e}")
-        return 1
+        raise
+
+    agent_loop = AgentLoop(
+        mcp_client=mcp_client,
+        llm_client=llm_client,
+        max_steps=config.max_steps,
+        max_tokens=config.max_tokens,
+        retry_attempts=config.retry_attempts,
+        retry_backoff=config.retry_backoff,
+    )
+
+    mob_loop = MobLoop(
+        mcp_client=mcp_client,
+        llm_client=mob_llm_client,
+        retry_attempts=config.retry_attempts,
+        retry_backoff=config.retry_backoff,
+    )
+
+    agent_task = asyncio.create_task(agent_loop.run(), name="agent-loop")
+    logger.info("AgentLoop started in background")
 
     try:
-        agent = AgentLoop(
-            mcp_client=mcp_client,
-            llm_client=llm_client,
-            max_steps=config.max_steps,
-            max_tokens=config.max_tokens,
-            retry_attempts=config.retry_attempts,
-            retry_backoff=config.retry_backoff,
-        )
-
-        stats = await agent.run()
-
-        return 0
-
-    except Exception as e:
-        logger.error(f"Game error: {e}", exc_info=True)
-        return 1
-
+        yield
     finally:
-        await mcp_client.close()
-        logger.info("Agent finished work")
+        if agent_task:
+            agent_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await agent_task
+            logger.info("AgentLoop stopped")
+
+        if mcp_client:
+            await mcp_client.close()
+            logger.info("MCP closed")
+
+
+app = FastAPI(lifespan=lifespan)
+
+@app.post("/mob-decide")
+async def mob_decide(payload: dict):
+    try:
+        return await mob_loop.run(payload)
+    except Exception as e:
+        logger.error(f"mob-decide error: {e}", exc_info=True)
+        return {"action": "attack"}
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 
 
 if __name__ == "__main__":
-    exit_code = asyncio.run(main())
-    exit(exit_code)
+    uvicorn.run(app, host="0.0.0.0", port=8002)

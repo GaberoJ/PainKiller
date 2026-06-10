@@ -153,3 +153,82 @@ class GameAction(BaseModel):
             raise ValueError("use_item requires item_id")
 
         return self
+
+
+class MobAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["attack", "move", "heal", "empower"] = Field(
+        description=(
+            "Choose exactly one action for this turn.\n\n"
+
+            "attack:\n"
+            "- Perform a melee attack against the player.\n"
+            "- Strongly prefer attacking when the player is adjacent.\n"
+            "- Attacking is usually the highest-value action because it directly advances victory.\n"
+            "- Do not move instead if an attack is already available.\n"
+            "- Do not heal or buff if the player can be damaged immediately.\n\n"
+
+            "move:\n"
+            "- Move exactly one tile.\n"
+            "- Use only when attack is not possible or movement creates a better tactical position.\n"
+            "- Prefer moving closer to the player.\n"
+            "- Prefer paths that reduce distance to the player.\n"
+            "- Avoid walls, blocked cells, invalid positions, and recently failed moves.\n"
+            "- Do not move randomly.\n"
+            "- Do not move away from the player unless survival or tactical positioning clearly benefits.\n\n"
+
+            "empower:\n"
+            "- Apply a beneficial buff to self or an ally.\n"
+            "- Prefer buffs that significantly increase damage, durability, mobility, or utility.\n"
+            "- Prefer empowering allies that can immediately threaten the player.\n"
+            "- Avoid using empower repeatedly when the target already has sufficient buffs."
+
+            "heal:\n"
+            "- Restore health to self or an ally.\n"
+            "- Prefer healing when HP is low or a valuable ally is in danger.\n"
+            "- Prefer the most injured important target.\n"
+            "- Do not waste healing when the benefit is small.\n"
+            "- Do not heal if attacking would provide a stronger immediate advantage.\n\n"
+        )
+    )
+
+    direction: Optional[Literal["up", "down", "left", "right"]] = Field(
+        default=None,
+        description=(
+            "Required only when action='move'.\n"
+            "Move exactly one tile in the chosen direction.\n"
+            "Choose a direction that improves tactical position.\n"
+            "Prefer reducing distance to the player.\n"
+            "Avoid walls, blocked cells, invalid positions, dead ends, and recently failed moves.\n"
+            "Do not move randomly."
+        ),
+    )
+
+    target_mob_id: Optional[int] = Field(
+        default=None,
+        description=(
+            "Required only when action='heal' or action='empower'.\n"
+            "ID of the mob that receives the effect.\n\n"
+
+            "For heal:\n"
+            "- Prefer the most injured ally.\n"
+            "- Prefer high-value allies.\n"
+            "- Use self if self-preservation is most important.\n\n"
+
+            "For empower:\n"
+            "- Prefer allies that can attack soon.\n"
+            "- Prefer allies with high damage output.\n"
+            "- Use self when self-buffing provides the greatest immediate value."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_action_requirements(self):
+        if self.action == "move" and self.direction is None:
+            raise ValueError("move requires direction")
+
+        if self.action in {"heal", "empower"} and self.target_mob_id is None:
+            raise ValueError(f"{self.action} requires target_mob_id")
+
+        return self

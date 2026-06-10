@@ -1,7 +1,6 @@
 import requests
 import pygame
-from src.ui.constants import *
-
+from constants import *
 
 class InputHandler:
     def __init__(self, game_ui):
@@ -11,6 +10,11 @@ class InputHandler:
 
     def handle_event(self, event, ui_state, state):
         if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                self.game_ui.show_menu = True
+                self.game_ui.game_active = False
+                return
+
             if event.key in (pygame.K_1, pygame.K_KP1):
                 self.select_skill(1, ui_state)
             elif event.key in (pygame.K_2, pygame.K_KP2):

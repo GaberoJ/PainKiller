@@ -2,7 +2,7 @@
 # Reduce default cell size to fit smaller displays and lower window width
 # Fit a 1080px width: map + panel should not exceed 1080
 # Keep GRID_WIDTH=20 and compute cell to fit: choose CELL_SIZE=40 -> MAP=800
-CELL_SIZE = 40
+CELL_SIZE = 72
 GRID_WIDTH = 12
 GRID_HEIGHT = 12
 MAP_PIXEL_WIDTH = GRID_WIDTH * CELL_SIZE
@@ -62,4 +62,6 @@ DEFAULT_SPRITES = {
     "gnarl_hound": None,
     "chain_spirit": None,
     "bone_archer": None,
+    "doubter": None,      # новый
+    "harvester": None,    # новый
 }

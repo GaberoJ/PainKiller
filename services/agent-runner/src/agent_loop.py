@@ -109,22 +109,25 @@ class AgentLoop:
 
         return None
     
+    def _normalize_position(self, pos: Any) -> Tuple[int, int]:
+        return pos.get("x", 0), pos.get("y", 0)
+    
     def _occupied_positions(self, player_state: dict, game_map: dict) -> set[Tuple[int, int]]:
         occupied: set[Tuple[int, int]] = set()
 
         pos = player_state.get("position", {"x": 0, "y": 0})
-        x, y = pos.get("x", 0), pos.get("y", 0)
+        x, y = self._normalize_position(pos)
         occupied.add((x, y))
 
         for mob in game_map.get("mobs", []):
             mpos = mob.get("position")
-            mx, my = mpos.get("x", 0), mpos.get("y", 0)
+            mx, my = self._normalize_position(mpos)
             occupied.add((mx, my))
         return occupied
     
     def _get_available_directions(self, player_state: dict, game_map: dict) -> list:
         pos = player_state.get("position", {"x": 0, "y": 0})
-        x, y = pos.get("x", 0), pos.get("y", 0)
+        x, y = self._normalize_position(pos)
 
         game_map = game_map.get("map")
         width = game_map.get("width", 0)
@@ -168,8 +171,28 @@ class AgentLoop:
                     positions.append((cx + dx, cy + dy))
         return [(x, y) for x, y in positions if 0 <= x < width and 0 <= y < height]
     
+    def _has_line_of_sight(self, pos: dict, to_x: int, to_y: int, game_map: dict) -> bool:
+        from_x, from_y = self._normalize_position(pos)
+        if from_x == to_x and from_y == to_y:
+            return True
+        dx = to_x - from_x
+        dy = to_y - from_y
+        step_x = 1 if dx > 0 else -1 if dx < 0 else 0
+        step_y = 1 if dy > 0 else -1 if dy < 0 else 0
+        steps = max(abs(dx), abs(dy))
+        x = from_x
+        y = from_y
+        for _ in range(steps):
+            x += step_x
+            y += step_y
+            if x == to_x and y == to_y:
+                return True
+            if not self._is_walkable(x, y, game_map):
+                return False
+        return True
+    
     def _get_cells_in_range(self, pos: dict, cells_range: int, width: int, height: int) -> list[tuple[int, int]]:
-        px, py = pos.get("x", 0), pos.get("y", 0)
+        px, py = self._normalize_position(pos)
         cells = []
         for x in range(width):
             for y in range(height):
@@ -177,11 +200,17 @@ class AgentLoop:
                     cells.append((x, y))
         return cells
     
-    def _get_skill_targets(self, pos: dict, skill: dict, mobs: list[dict], width: int = 20, height: int = 20) -> dict:
+    def _get_skill_targets(self, pos: dict, skill: dict, mobs: list[dict], game_map) -> dict:
+        just_map = game_map.get("map")
+        width = just_map.get("width", 0)
+        height = just_map.get("height", 0)
         targets = []
         skill_range = skill.get("range", 1)
         cells_in_range = self._get_cells_in_range(pos, skill_range, width, height)
         for tx, ty in cells_in_range:
+            if not self._has_line_of_sight(pos, tx, ty, game_map):
+                continue
+
             affected = set(self._get_affected_positions(
                 center=(tx, ty),
                 pattern=skill["aoe_pattern"],
@@ -191,8 +220,8 @@ class AgentLoop:
 
             victims_count=0
             for mob in mobs:
-                pos = (mob["position"]["x"], mob["position"]["y"])
-                if pos in affected:
+                mpos = (mob["position"]["x"], mob["position"]["y"])
+                if mpos in affected:
                     victims_count+=1
 
             if victims_count==0:
@@ -210,12 +239,12 @@ class AgentLoop:
 
     def observe(self, player_state: dict, game_map: dict) -> dict:
         p_pos = player_state.get("position", {"x": 0, "y": 0})
-        px, py = p_pos.get("x", 0), p_pos.get("y", 0)
+        px, py = self._normalize_position(p_pos)
 
         mobs = []
         for mob in game_map.get("mobs", []):
             mpos = mob.get("position", {"x": 0, "y": 0})
-            mx, my = mpos.get("x", 0), mpos.get("y", 0)
+            mx, my = self._normalize_position(mpos)
             mobs.append({
                 "id": mob.get("id"),
                 "position": mpos,
@@ -228,7 +257,7 @@ class AgentLoop:
         items = []
         for item in game_map.get("items", []):
             ipos = item.get("position", {"x": 0, "y": 0})
-            ix, iy = ipos.get("x", 0), ipos.get("y", 0)
+            ix, iy = self._normalize_position(ipos)
             items.append({
                 "id": item.get("id"),
                 "type": item.get("type"),
@@ -248,13 +277,9 @@ class AgentLoop:
 
         available_directions = self._get_available_directions(player_state, game_map)
 
-        game_map = game_map.get("map")
-        width = game_map.get("width", 0)
-        height = game_map.get("height", 0)
-
         skills = []
         for s in player_state.get("skills", []):
-            best_target = self._get_skill_targets(p_pos, s, mobs, width, height)
+            best_target = self._get_skill_targets(p_pos, s, mobs, game_map)
             skills.append({
                 "id": s.get("id"),
                 "fury_cost": s.get("fury_cost"),
@@ -306,8 +331,8 @@ class AgentLoop:
         return not bool(walls[y][x])
     
     def _adjacent(self, a: dict, b: dict) -> bool:
-        ax, ay = a.get("x", 0), a.get("y", 0)
-        bx, by = b.get("x", 0), b.get("y", 0)
+        ax, ay = self._normalize_position(a)
+        bx, by = self._normalize_position(b)
         return abs(ax - bx) + abs(ay - by) == 1
 
     def _validate_action(
@@ -322,7 +347,7 @@ class AgentLoop:
         action_type = action.get("action")
 
         pos = player_state.get("position", {"x": 0, "y": 0})
-        px, py = pos.get("x", 0), pos.get("y", 0)
+        px, py = self._normalize_position(pos)
 
         if action_type == "move_player":
             direction = action.get("direction")
@@ -383,6 +408,9 @@ class AgentLoop:
                 dist = abs(tx - px) + abs(ty - py)
                 if dist > skill_range:
                     return False, f"target too far, distance is {dist} but skill range is {skill_range}"
+                
+            if not self._has_line_of_sight(pos, tx, ty, game_map):
+                return False, "no line of sight to target"
 
         elif action_type == "use_item":
             item_id = action.get("item_id")

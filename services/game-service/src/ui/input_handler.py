@@ -125,7 +125,7 @@ class InputHandler:
         url = f"{self.base_url}/{endpoint}"
         try:
             ui_state.setdefault("action_log", []).append(f"-> {endpoint} {payload}")
-            r = requests.post(url, json=payload, timeout=3)
+            r = requests.post(url, json=payload, timeout=20)
             if r.status_code == 200:
                 data = r.json()
                 if endpoint == "end_turn":

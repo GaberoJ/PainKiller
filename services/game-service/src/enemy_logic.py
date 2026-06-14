@@ -38,6 +38,9 @@ def find_path_to_player(start: Tuple[int, int], target: Tuple[int, int], game_st
             if not game_state.map.is_walkable(nx, ny):
                 continue
 
+            if game_state.get_mob_at(nx, ny) is not None:
+                continue
+
             if (nx, ny) not in visited:
                 visited.add((nx, ny))
                 new_path = path + [(dx, dy)]

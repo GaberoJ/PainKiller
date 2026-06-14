@@ -6,259 +6,290 @@ from renderer import Renderer
 from input_handler import InputHandler
 from constants import *
 from menu import Menu, SkillChoiceScreen, play_cutscene
+import traceback
 
-class GameUI:
-    def __init__(self):
-        self.renderer = Renderer()
-        self.input_handler = InputHandler(self)
-        self.state = {}
-        self.ui_state = {"selected_skill": None, "message": "Connecting...", "action_log": []}
-        self.running = False
-        self.stop_refresh = False
-        self.state_url = GAME_SERVICE_URL + "/state"
-        self.state_lock = threading.Lock()
-        self.animation_lock = threading.Lock()
-        self.pending_state = None
+try:
+    class GameUI:
+        def __init__(self):
+            self.renderer = Renderer()
+            self.input_handler = InputHandler(self)
+            self.state = {}
+            self.ui_state = {"selected_skill": None, "message": "Connecting...", "action_log": []}
+            self.running = False
+            self.stop_refresh = False
+            self.state_url = GAME_SERVICE_URL + "/state"
+            self.state_lock = threading.Lock()
+            self.animation_lock = threading.Lock()
+            self.pending_state = None
 
-        # Menu and game state flags
-        self.show_menu = True
-        self.cutscene_played = False
-        self.player_souls = 0
-        self.menu = None
-        self.skill_choice_screen = None
-        self.game_active = False
+            # Menu and game state flags
+            self.show_menu = True
+            self.cutscene_played = False
+            self.player_souls = 0
+            self.menu = None
+            self.skill_choice_screen = None
+            self.game_active = False
+            self.has_saved_game = False   # был ли запущен хоть раз забег (для текста кнопки)
 
-    def load_initial_state(self):
-        try:
-            r = requests.get(self.state_url, timeout=2)
-            if r.status_code == 200:
-                self.state = r.json()
-                self.ui_state["message"] = "State loaded"
-                if "player" in self.state:
-                    self.player_souls = self.state["player"].get("souls", 0)
-                return
-            self.ui_state["message"] = f"State failed: {r.status_code}"
-        except Exception as e:
-            self.ui_state["message"] = f"Could not load state: {e}"
-
-        # Fallback dummy state
-        self.state = {
-            "map": {"width": GRID_WIDTH, "height": GRID_HEIGHT,
-                    "walls": [[False] * GRID_WIDTH for _ in range(GRID_HEIGHT)]},
-            "player": {"position": {"x": 1, "y": 1}, "hp": 10, "max_hp": 10, "fury": 0, "max_fury": 10, "sin": 0,
-                       "skills": [], "inventory": []},
-            "mobs": [],
-            "items": []
-        }
-
-    def start_auto_refresh(self, interval=0.35):
-        def loop():
-            while not self.stop_refresh and self.running:
-                self.refresh_state()
-                time.sleep(interval)
-        t = threading.Thread(target=loop, daemon=True)
-        t.start()
-
-    def refresh_state(self):
-        if not self.running:
-            return
-        try:
-            r = requests.get(self.state_url, timeout=2)
-            if r.status_code == 200:
-                with self.state_lock:
-                    if self.pending_state is not None:
-                        self.state = self.pending_state
-                        self.pending_state = None
-                    else:
-                        self.state = r.json()
-                        if "player" in self.state:
-                            self.player_souls = self.state["player"].get("souls", self.player_souls)
-        except Exception as e:
-            self.ui_state["message"] = f"State refresh failed: {e}"
-
-    def animate_mob_actions(self, actions):
-        with self.animation_lock:
-            temp_state = self.state.copy()
-            temp_mobs = {m.get('id'): m.copy() for m in temp_state.get('mobs', []) if m}
-
-            for act in actions:
-                if not self.running:
+        def load_initial_state(self):
+            try:
+                r = requests.get(self.state_url, timeout=2)
+                if r.status_code == 200:
+                    self.state = r.json()
+                    self.ui_state["message"] = "State loaded"
+                    if "player" in self.state:
+                        self.player_souls = self.state["player"].get("souls", 0)
                     return
+                self.ui_state["message"] = f"State failed: {r.status_code}"
+            except Exception as e:
+                self.ui_state["message"] = f"Could not load state: {e}"
 
-                if act.get("action") == "move":
-                    mob_id = act["mob_id"]
-                    from_pos = act["from"]
-                    to_pos = act["to"]
+            # Fallback dummy state
+            self.state = {
+                "map": {"width": GRID_WIDTH, "height": GRID_HEIGHT,
+                        "walls": [[False] * GRID_WIDTH for _ in range(GRID_HEIGHT)]},
+                "player": {"position": {"x": 1, "y": 1}, "hp": 10, "max_hp": 10, "fury": 0, "max_fury": 10, "sin": 0,
+                        "skills": [], "inventory": []},
+                "mobs": [],
+                "items": []
+            }
 
-                    mob = None
-                    for m in temp_state.get('mobs', []):
-                        if m.get('id') == mob_id:
-                            mob = m
-                            break
-                    if mob is None:
-                        continue
+        def start_auto_refresh(self, interval=0.35):
+            def loop():
+                while not self.stop_refresh and self.running:
+                    self.refresh_state()
+                    time.sleep(interval)
+            t = threading.Thread(target=loop, daemon=True)
+            t.start()
 
-                    steps = 8
-                    for step in range(steps + 1):
-                        for event in pygame.event.get():
-                            if event.type == pygame.QUIT:
-                                self.running = False
-                                return
-                        t = step / steps
-                        rx = from_pos["x"] + (to_pos["x"] - from_pos["x"]) * t
-                        ry = from_pos["y"] + (to_pos["y"] - from_pos["y"]) * t
-                        mob["render_pos"] = (rx, ry)
-                        self.renderer.render(temp_state, self.ui_state)
-                        pygame.time.wait(40)
-
-                    if "render_pos" in mob:
-                        del mob["render_pos"]
-                    mob["position"] = {"x": to_pos["x"], "y": to_pos["y"]}
-                    self.ui_state.setdefault("action_log", []).append(
-                        f"Enemy {mob_id} moved to {to_pos['x']},{to_pos['y']}")
-
-                elif act.get("action") == "attack":
-                    if not self.running:
-                        return
-                    self.ui_state.setdefault("action_log", []).append(
-                        f"Enemy {act.get('mob_id')} attacked player for {act.get('damage')} damage")
-                    if 'player_hp' in act:
-                        temp_state['player']['hp'] = act['player_hp']
-                    pygame.time.wait(100)
-                else:
-                    if not self.running:
-                        return
-                    self.ui_state.setdefault("action_log", []).append(
-                        f"Enemy {act.get('mob_id')} performed {act.get('action')}")
-
+        def refresh_state(self):
+            if not self.running:
+                return
             try:
                 r = requests.get(self.state_url, timeout=2)
                 if r.status_code == 200:
                     with self.state_lock:
-                        self.state = r.json()
-                else:
+                        if self.pending_state is not None:
+                            self.state = self.pending_state
+                            self.pending_state = None
+                        else:
+                            self.state = r.json()
+                            if "player" in self.state:
+                                self.player_souls = self.state["player"].get("souls", self.player_souls)
+            except Exception as e:
+                self.ui_state["message"] = f"State refresh failed: {e}"
+
+        def animate_mob_actions(self, actions):
+            with self.animation_lock:
+                temp_state = self.state.copy()
+                temp_mobs = {m.get('id'): m.copy() for m in temp_state.get('mobs', []) if m}
+
+                for act in actions:
+                    if not self.running:
+                        return
+
+                    if act.get("action") == "move":
+                        mob_id = act["mob_id"]
+                        from_pos = act["from"]
+                        to_pos = act["to"]
+
+                        mob = None
+                        for m in temp_state.get('mobs', []):
+                            if m.get('id') == mob_id:
+                                mob = m
+                                break
+                        if mob is None:
+                            continue
+
+                        steps = 8
+                        for step in range(steps + 1):
+                            for event in pygame.event.get():
+                                if event.type == pygame.QUIT:
+                                    self.running = False
+                                    return
+                            t = step / steps
+                            rx = from_pos["x"] + (to_pos["x"] - from_pos["x"]) * t
+                            ry = from_pos["y"] + (to_pos["y"] - from_pos["y"]) * t
+                            mob["render_pos"] = (rx, ry)
+                            self.renderer.render(temp_state, self.ui_state)
+                            pygame.time.wait(40)
+
+                        if "render_pos" in mob:
+                            del mob["render_pos"]
+                        mob["position"] = {"x": to_pos["x"], "y": to_pos["y"]}
+                        self.ui_state.setdefault("action_log", []).append(
+                            f"Enemy {mob_id} moved to {to_pos['x']},{to_pos['y']}")
+
+                    elif act.get("action") == "attack":
+                        if not self.running:
+                            return
+                        self.ui_state.setdefault("action_log", []).append(
+                            f"Enemy {act.get('mob_id')} attacked player for {act.get('damage')} damage")
+                        if 'player_hp' in act:
+                            temp_state['player']['hp'] = act['player_hp']
+                        pygame.time.wait(100)
+                    else:
+                        if not self.running:
+                            return
+                        self.ui_state.setdefault("action_log", []).append(
+                            f"Enemy {act.get('mob_id')} performed {act.get('action')}")
+
+                try:
+                    r = requests.get(self.state_url, timeout=2)
+                    if r.status_code == 200:
+                        with self.state_lock:
+                            self.state = r.json()
+                    else:
+                        with self.state_lock:
+                            self.state = temp_state
+                except Exception:
                     with self.state_lock:
                         self.state = temp_state
-            except Exception:
-                with self.state_lock:
-                    self.state = temp_state
 
-            pygame.event.clear()
-            time.sleep(0.05)
+                pygame.event.clear()
+                time.sleep(0.05)
 
-    def start_new_game(self):
-        try:
-            requests.post(f"{GAME_SERVICE_URL}/reset", json={"seed": 42})
-            self.load_initial_state()
-            if not self.cutscene_played:
-                self.cutscene_played = True
-                play_cutscene(self.renderer.screen, "services/game-service/src/ui/assets/cutscene.mp4")
+        def start_new_game(self):
+            """Полностью новая игра (сброс)"""
+            try:
+                requests.post(f"{GAME_SERVICE_URL}/reset", json={"seed": 42})
+                self.load_initial_state()
+                if not self.cutscene_played:
+                    self.cutscene_played = True
+                    play_cutscene(self.renderer.screen, "services/game-service/src/ui/assets/cutscene.mp4")
+                self.game_active = True
+                self.show_menu = False
+                self.skill_choice_screen = None
+                self.has_saved_game = True
+                if self.menu:
+                    self.menu.update_has_saved_game(True)
+            except Exception as e:
+                self.ui_state["message"] = f"Failed to start game: {e}"
+
+        def resume_game(self):
+            """Вернуться в текущую игру (без сброса)"""
             self.game_active = True
             self.show_menu = False
             self.skill_choice_screen = None
+
+        def open_shop(self):
+            mock_skills = [
+                {"id": 101, "name": "Круг покаяния",
+                "description": "Наносит 3 урона всем врагам в радиусе 2 клеток", "fury_cost": 3, "price": 50},
+                {"id": 102, "name": "Взрыв скверны",
+                "description": "Взрыв 3x3, 8 урона в центре, 4 по краям", "fury_cost": 3, "price": 70},
+                {"id": 103, "name": "Призыв цепного духа",
+                "description": "Призывает миньона с 3 HP, атака 4, живёт 3 хода", "fury_cost": 3, "price": 100},
+            ]
+            for skill in mock_skills:
+                skill["icon"] = self.renderer.assets.get_sprite(f"skill_{skill['id']}")
+            self.skill_choice_screen = SkillChoiceScreen(
+                self.renderer.screen,
+                mock_skills,
+                "Магазин скиллов",
+                is_shop=True,
+                player_souls=self.player_souls,
+                on_select=self.on_skill_purchased,
+                on_cancel=self.close_skill_choice
+            )
+            self.show_menu = False
+            self.game_active = False
+
+        def on_skill_purchased(self, idx, skill):
+            if self.skill_choice_screen.is_shop:
+                price = skill.get("price", 0)
+                if self.player_souls >= price:
+                    self.player_souls -= price
+                    self.ui_state["message"] = f"Куплен {skill['name']} за {price} душ"
+                    # TODO: real API call to add skill
+                else:
+                    self.ui_state["message"] = f"Не хватает душ (нужно {price})"
+            else:
+                self.ui_state["message"] = f"Выбран бесплатный скилл: {skill['name']}"
+            self.close_skill_choice()
+
+        def close_skill_choice(self):
+            self.skill_choice_screen = None
+            self.show_menu = True
+            self.game_active = False
+
+        def show_free_skill_choice(self, skills):
+            self.skill_choice_screen = SkillChoiceScreen(
+                self.renderer.screen,
+                skills,
+                "Выберите новый скилл",
+                is_shop=False,
+                player_souls=0,
+                on_select=self.on_skill_purchased,
+                on_cancel=self.close_skill_choice
+            )
+            self.show_menu = False
+            self.game_active = False
+
+        def quit_game(self):
+            self.running = False
+            self.stop_refresh = True
+
+        def run(self):
+            self.running = True
+            self.stop_refresh = False
+            self.load_initial_state()
+            # Создаём меню с флагом has_saved_game
+            self.menu = Menu(self.renderer.screen, self._on_play_click, self.quit_game, self.open_shop, self.has_saved_game)
+
+            while self.running:
+                if self.show_menu:
+                    for event in pygame.event.get():
+                        if event.type == pygame.QUIT:
+                            self.running = False
+                        self.menu.handle_event(event)
+                    self.menu.draw()
+                    pygame.display.flip()
+                    self.renderer.clock.tick(FPS)
+
+                elif self.skill_choice_screen:
+                    for event in pygame.event.get():
+                        if event.type == pygame.QUIT:
+                            self.running = False
+                        self.skill_choice_screen.handle_event(event)
+                    # Проверяем, не закрыт ли экран в результате обработки
+                    if self.skill_choice_screen:
+                        self.skill_choice_screen.draw()
+                    pygame.display.flip()
+                    self.renderer.clock.tick(FPS)
+
+                elif self.game_active:
+                    for event in pygame.event.get():
+                        if event.type == pygame.QUIT:
+                            self.stop_refresh = True
+                            self.running = False
+                        else:
+                            self.input_handler.handle_event(event, self.ui_state, self.state)
+                    self.renderer.render(self.state, self.ui_state)
+                    self.renderer.clock.tick(FPS)
+
+                else:
+                    self.show_menu = True
+
+            self.stop_refresh = True
+            self.renderer.quit()
+            pygame.quit()
+
+        def _on_play_click(self):
+            """Обработчик нажатия на главную кнопку в меню"""
+            if self.has_saved_game:
+                self.resume_game()
+            else:
+                self.start_new_game()
+                
+    if __name__ == "__main__":
+        try:
+            ui = GameUI()
+            ui.run()
         except Exception as e:
-            self.ui_state["message"] = f"Failed to start game: {e}"
-
-    def open_shop(self):
-        mock_skills = [
-            {"id": 101, "name": "Круг покаяния",
-             "description": "Наносит 3 урона всем врагам в радиусе 2 клеток", "fury_cost": 3, "price": 50},
-            {"id": 102, "name": "Взрыв скверны",
-             "description": "Взрыв 3x3, 8 урона в центре, 4 по краям", "fury_cost": 3, "price": 70},
-            {"id": 103, "name": "Призыв цепного духа",
-             "description": "Призывает миньона с 3 HP, атака 4, живёт 3 хода", "fury_cost": 3, "price": 100},
-        ]
-        for skill in mock_skills:
-            skill["icon"] = self.renderer.assets.get_sprite(f"skill_{skill['id']}")
-        self.skill_choice_screen = SkillChoiceScreen(
-            self.renderer.screen,
-            mock_skills,
-            "Магазин скиллов",
-            is_shop=True,
-            player_souls=self.player_souls,
-            on_select=self.on_skill_purchased,
-            on_cancel=self.close_skill_choice
-        )
-        self.show_menu = False
-        self.game_active = False
-
-    def on_skill_purchased(self, idx, skill):
-        if self.skill_choice_screen.is_shop:
-            price = skill.get("price", 0)
-            if self.player_souls >= price:
-                self.player_souls -= price
-                self.ui_state["message"] = f"Куплен {skill['name']} за {price} душ"
-                # TODO: real API call to add skill
-            else:
-                self.ui_state["message"] = f"Не хватает душ (нужно {price})"
-        else:
-            self.ui_state["message"] = f"Выбран бесплатный скилл: {skill['name']}"
-        self.close_skill_choice()
-
-    def close_skill_choice(self):
-        self.skill_choice_screen = None
-        self.show_menu = True
-        self.game_active = False
-
-    def show_free_skill_choice(self, skills):
-        self.skill_choice_screen = SkillChoiceScreen(
-            self.renderer.screen,
-            skills,
-            "Выберите новый скилл",
-            is_shop=False,
-            player_souls=0,
-            on_select=self.on_skill_purchased,
-            on_cancel=self.close_skill_choice
-        )
-        self.show_menu = False
-        self.game_active = False
-
-    def quit_game(self):
-        self.running = False
-        self.stop_refresh = True
-
-    def run(self):
-        self.running = True
-        self.stop_refresh = False
-        self.load_initial_state()
-        self.menu = Menu(self.renderer.screen, self.start_new_game, self.quit_game, self.open_shop)
-
-        while self.running:
-            if self.show_menu:
-                for event in pygame.event.get():
-                    if event.type == pygame.QUIT:
-                        self.running = False
-                    self.menu.handle_event(event)
-                self.menu.draw()
-                pygame.display.flip()
-                self.renderer.clock.tick(FPS)
-
-            elif self.skill_choice_screen:
-                for event in pygame.event.get():
-                    if event.type == pygame.QUIT:
-                        self.running = False
-                    self.skill_choice_screen.handle_event(event)
-                self.skill_choice_screen.draw()
-                pygame.display.flip()
-                self.renderer.clock.tick(FPS)
-
-            elif self.game_active:
-                for event in pygame.event.get():
-                    if event.type == pygame.QUIT:
-                        self.stop_refresh = True
-                        self.running = False
-                    else:
-                        self.input_handler.handle_event(event, self.ui_state, self.state)
-                self.renderer.render(self.state, self.ui_state)
-                self.renderer.clock.tick(FPS)
-
-            else:
-                self.show_menu = True
-
-        self.stop_refresh = True
-        self.renderer.quit()
-        pygame.quit()
-
-if __name__ == "__main__":
-    ui = GameUI()
-    ui.run()
+            traceback.print_exc()
+            input("Нажмите Enter для выхода...")
+except Exception as e:
+    traceback.print_exc()
+    input("Ошибка! Нажмите Enter...")
+    raise

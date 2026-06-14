@@ -7,6 +7,7 @@ GRID_WIDTH = 12
 GRID_HEIGHT = 12
 MAP_PIXEL_WIDTH = GRID_WIDTH * CELL_SIZE
 MAP_PIXEL_HEIGHT = GRID_HEIGHT * CELL_SIZE
+SPRITE_SIZE = 108
 
 # Narrow panel to fit 1080 total width
 PANEL_WIDTH = 280
@@ -18,8 +19,8 @@ UI_PADDING = 16
 # Colors
 COLORS = {
     "bg": (12, 12, 16),
-    "floor": (30, 30, 40),
-    "wall": (45, 45, 60),
+    "floor": (45, 45, 60),#(30, 30, 40)
+    "wall": (30, 30, 40), #(45, 45, 60)
     "grid": (55, 55, 75),
     "player": (100, 200, 120),
     "mob": (215, 70, 70),
@@ -62,6 +63,6 @@ DEFAULT_SPRITES = {
     "gnarl_hound": None,
     "chain_spirit": None,
     "bone_archer": None,
-    "doubter": None,      # новый
-    "harvester": None,    # новый
+    "doubter": None,
+    "harvester": None,
 }

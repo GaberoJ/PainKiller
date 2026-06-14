@@ -37,11 +37,12 @@ class Button:
 # Main Menu
 # ------------------------------------------------------------
 class Menu:
-    def __init__(self, screen, on_play, on_quit, on_shop):
+    def __init__(self, screen, on_play, on_quit, on_shop, has_saved_game=False):
         self.screen = screen
         self.on_play = on_play
         self.on_quit = on_quit
         self.on_shop = on_shop
+        self.has_saved_game = has_saved_game
         self.font = pygame.font.Font(None, FONT_SIZE_LARGE)
         self.buttons = []
         self._create_buttons()
@@ -50,12 +51,19 @@ class Menu:
         btn_w, btn_h = 300, 70
         center_x = (WINDOW_WIDTH - btn_w) // 2
         y_start = WINDOW_HEIGHT // 2 - 100
+        play_text = "Новая игра" if not self.has_saved_game else "Вернуться в игру"
         self.buttons = [
-            Button((center_x, y_start, btn_w, btn_h), "Играть", (70, 130, 70), (100, 180, 100), self.font, self.on_play),
+            Button((center_x, y_start, btn_w, btn_h), play_text, (70, 130, 70), (100, 180, 100), self.font, self.on_play),
             Button((center_x, y_start + 100, btn_w, btn_h), "Магазин скиллов", (70, 70, 130), (100, 100, 200), self.font, self.on_shop),
             Button((center_x, y_start + 200, btn_w, btn_h), "Настройки", (100, 100, 100), (150, 150, 150), self.font, lambda: print("Настройки пока пусты")),
             Button((center_x, y_start + 300, btn_w, btn_h), "Выйти", (130, 70, 70), (200, 100, 100), self.font, self.on_quit),
         ]
+
+    def update_has_saved_game(self, has_saved_game):
+        """Обновить состояние сохранённой игры и текст кнопки"""
+        self.has_saved_game = has_saved_game
+        play_text = "Новая игра" if not self.has_saved_game else "Вернуться в игру"
+        self.buttons[0].text = play_text
 
     def draw(self):
         self.screen.fill(COLORS["bg"])
@@ -85,6 +93,7 @@ class SkillChoiceScreen:
         self.font = pygame.font.Font(None, FONT_SIZE_NORMAL)
         self.font_large = pygame.font.Font(None, FONT_SIZE_LARGE)
         self.selected_index = None
+        self.back_button = None
         self._calc_rects()
 
     def _calc_rects(self):
@@ -98,6 +107,23 @@ class SkillChoiceScreen:
         for i in range(len(self.skills)):
             x = start_x + i * (card_w + spacing)
             self.card_rects.append(pygame.Rect(x, y, card_w, card_h))
+
+        # Кнопка "Назад" внизу экрана
+        btn_w, btn_h = 200, 50
+        btn_x = (WINDOW_WIDTH - btn_w) // 2
+        btn_y = WINDOW_HEIGHT - 80
+        self.back_button = Button(
+            (btn_x, btn_y, btn_w, btn_h),
+            "Назад",
+            (100, 100, 100),
+            (150, 150, 150),
+            self.font,
+            self._on_back
+        )
+
+    def _on_back(self):
+        if self.on_cancel:
+            self.on_cancel()
 
     def draw(self):
         self.screen.fill((20, 20, 40))
@@ -147,6 +173,9 @@ class SkillChoiceScreen:
             if btn_rect.collidepoint(mouse_pos):
                 self.selected_index = idx
 
+        # Рисуем кнопку "Назад"
+        self.back_button.draw(self.screen)
+
     def _wrap_text(self, text, font, max_width):
         words = text.split(' ')
         lines = []
@@ -164,6 +193,8 @@ class SkillChoiceScreen:
         return lines
 
     def handle_event(self, event):
+        if self.back_button.handle_event(event):
+            return True
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if self.selected_index is not None:
                 if self.on_select:
@@ -175,10 +206,22 @@ class SkillChoiceScreen:
             return True
         return False
 
+# ------------------------------------------------------------
+# Cutscene player using VLC
+# ------------------------------------------------------------
 def play_cutscene(screen, video_path):
     """Проигрывает видео с помощью VLC в полноэкранном режиме."""
-    import vlc
-    import time
+    try:
+        import vlc
+        import time
+    except ImportError:
+        print("VLC или python-vlc не установлены. Пропускаем катсцену.")
+        return
+
+    import os
+    if not os.path.exists(video_path):
+        print(f"Видео не найдено: {video_path}")
+        return
 
     instance = vlc.Instance()
     player = instance.media_player_new()
@@ -187,13 +230,11 @@ def play_cutscene(screen, video_path):
     player.set_fullscreen(True)
     player.play()
 
-    # Ждём завершения видео
     while True:
         state = player.get_state()
         if state in (vlc.State.Ended, vlc.State.Error, vlc.State.Stopped):
             break
         time.sleep(0.5)
-        # Обрабатываем события Pygame, чтобы окно не зависло
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 player.stop()
@@ -202,5 +243,4 @@ def play_cutscene(screen, video_path):
             if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 player.stop()
                 return
-
     player.stop()

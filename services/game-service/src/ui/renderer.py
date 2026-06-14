@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 import pygame
-from src.ui.constants import *
+from constants import *
 
 
 class AssetManager:
@@ -96,13 +96,18 @@ class Renderer:
             x, y = pos
 
         sprite = self.assets.get_sprite("player")
-        rect = pygame.Rect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE)
+        # Центрируем спрайт в клетке
+        cell_rect = pygame.Rect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE)
         if sprite:
-            surf = pygame.transform.smoothscale(sprite, (CELL_SIZE, CELL_SIZE))
-            self.screen.blit(surf, rect.topleft)
+            # Масштабируем до SPRITE_SIZE
+            scaled = pygame.transform.smoothscale(sprite, (SPRITE_SIZE, SPRITE_SIZE))
+            # Позиционируем по центру клетки
+            blit_x = cell_rect.centerx - SPRITE_SIZE // 2
+            blit_y = cell_rect.centery - SPRITE_SIZE // 2
+            self.screen.blit(scaled, (blit_x, blit_y))
         else:
-            pygame.draw.rect(self.screen, COLORS["player"], rect)
-            pygame.draw.rect(self.screen, (60, 180, 120), rect, 3)
+            pygame.draw.rect(self.screen, COLORS["player"], cell_rect)
+            pygame.draw.rect(self.screen, (60, 180, 120), cell_rect, 3)
 
     def draw_mobs(self, mobs_data: list):
         for mob in mobs_data:
@@ -117,20 +122,28 @@ class Renderer:
                         xf, yf = pos[0], pos[1]
                     except (TypeError, IndexError):
                         continue
+
             key = mob.get("type") or "mob"
             sprite = self.assets.get_sprite(key)
-            px = int(xf * CELL_SIZE) + 4
-            py = int(yf * CELL_SIZE) + 4
-            rect = pygame.Rect(px, py, CELL_SIZE - 8, CELL_SIZE - 8)
+            # Определяем прямоугольник клетки (для логики и текста HP)
+            cell_rect = pygame.Rect(xf * CELL_SIZE, yf * CELL_SIZE, CELL_SIZE, CELL_SIZE)
+
             if sprite:
-                surf = pygame.transform.smoothscale(sprite, (rect.w, rect.h))
-                self.screen.blit(surf, rect.topleft)
+                scaled = pygame.transform.smoothscale(sprite, (SPRITE_SIZE, SPRITE_SIZE))
+                blit_x = cell_rect.centerx - SPRITE_SIZE // 2
+                blit_y = cell_rect.centery - SPRITE_SIZE // 2
+                self.screen.blit(scaled, (blit_x, blit_y))
             else:
+                # Рисуем прямоугольник-заглушку с отступом
+                rect = pygame.Rect(cell_rect.x + 4, cell_rect.y + 4, CELL_SIZE - 8, CELL_SIZE - 8)
                 pygame.draw.rect(self.screen, COLORS["mob"], rect)
                 pygame.draw.rect(self.screen, (180, 40, 40), rect, 2)
+
+            # HP текст – рисуем поверх, можно сместить вниз
             hp_text = f"{mob.get('hp', '?')}/{mob.get('max_hp', '?')}"
             surf = self.font_small.render(hp_text, True, COLORS["text"])
-            self.screen.blit(surf, (px + 2, py + 2))
+            # Позиционируем текст внизу клетки (не поверх спрайта)
+            self.screen.blit(surf, (cell_rect.x + 4, cell_rect.y + CELL_SIZE - 20))
 
     def draw_items(self, items_data: list):
         for item in items_data:

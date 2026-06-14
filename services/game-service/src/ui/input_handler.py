@@ -11,8 +11,12 @@ class InputHandler:
     def handle_event(self, event, ui_state, state):
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
-                self.game_ui.show_menu = True
-                self.game_ui.game_active = False
+                if self.game_ui.game_active:
+                    self.game_ui.game_active = False
+                    self.game_ui.show_menu = True
+                    self.game_ui.has_saved_game = True
+                    if self.game_ui.menu:
+                        self.game_ui.menu.update_has_saved_game(True)
                 return
 
             if event.key in (pygame.K_1, pygame.K_KP1):
@@ -125,7 +129,7 @@ class InputHandler:
         url = f"{self.base_url}/{endpoint}"
         try:
             ui_state.setdefault("action_log", []).append(f"-> {endpoint} {payload}")
-            r = requests.post(url, json=payload, timeout=3)
+            r = requests.post(url, json=payload, timeout=10)
             if r.status_code == 200:
                 data = r.json()
                 if endpoint == "end_turn":

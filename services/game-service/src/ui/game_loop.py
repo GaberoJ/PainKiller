@@ -241,8 +241,9 @@ try:
             self.stop_refresh = False
             self.load_initial_state()
             self.menu = Menu(self.renderer.screen, self._on_play_click, self.quit_game, self.open_shop, self.has_saved_game)
-
+            # qwe = 0
             while self.running:
+                
                 if self.show_menu:
                     for event in pygame.event.get():
                         if event.type == pygame.QUIT:
@@ -267,13 +268,17 @@ try:
                     self.renderer.clock.tick(FPS)
 
                 elif self.game_active:
+                    # qwe += 1
+                    # print(f"DEBUG: Game loop iteration {qwe}")
                     for event in pygame.event.get():
                         if event.type == pygame.QUIT:
                             self.stop_refresh = True
                             self.running = False
                         else:
                             self.input_handler.handle_event(event, self.ui_state, self.state)
+                    self.refresh_state()
                     self.renderer.render(self.state, self.ui_state)
+                    # pygame.display.update()
                     self.renderer.clock.tick(FPS)
                 else:
                     self.show_menu = True

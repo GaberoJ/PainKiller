@@ -42,7 +42,7 @@ FONT_SIZE_NORMAL = 28
 FONT_SIZE_LARGE = 36
 
 # FPS
-FPS = 60
+FPS = 30
 
 # Skill slot layout (для совместимости оставлены, но используются по-новому)
 SKILL_SLOT_SIZE = 100

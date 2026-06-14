@@ -11,7 +11,7 @@ import traceback
 try:
     class GameUI:
         def __init__(self):
-            self.renderer = Renderer()
+            self.renderer = Renderer(self)
             self.input_handler = InputHandler(self)
             self.state = {}
             self.ui_state = {"selected_skill": None, "message": "Connecting...", "action_log": []}
@@ -21,6 +21,7 @@ try:
             self.state_lock = threading.Lock()
             self.animation_lock = threading.Lock()
             self.pending_state = None
+            self.current_level = 1
 
             # Menu and game state flags
             self.show_menu = True
@@ -54,7 +55,7 @@ try:
                 "items": []
             }
 
-        def start_auto_refresh(self, interval=0.35):
+        def start_auto_refresh(self, interval=0.2):
             def loop():
                 while not self.stop_refresh and self.running:
                     self.refresh_state()
@@ -74,6 +75,8 @@ try:
                             self.pending_state = None
                         else:
                             self.state = r.json()
+                            if "level" in self.state:
+                                self.current_level = self.state.get("level", 1)
                             if "player" in self.state:
                                 self.player_souls = self.state["player"].get("souls", self.player_souls)
             except Exception as e:
@@ -161,6 +164,7 @@ try:
                 self.show_menu = False
                 self.skill_choice_screen = None
                 self.has_saved_game = True
+                self.current_level = 1
                 if self.menu:
                     self.menu.update_has_saved_game(True)
             except Exception as e:
@@ -190,7 +194,8 @@ try:
                 is_shop=True,
                 player_souls=self.player_souls,
                 on_select=self.on_skill_purchased,
-                on_cancel=self.close_skill_choice
+                on_cancel=self.close_skill_choice,
+                renderer=self.renderer
             )
             self.show_menu = False
             self.game_active = False
@@ -221,7 +226,8 @@ try:
                 is_shop=False,
                 player_souls=0,
                 on_select=self.on_skill_purchased,
-                on_cancel=self.close_skill_choice
+                on_cancel=self.close_skill_choice,
+                renderer=self.renderer
             )
             self.show_menu = False
             self.game_active = False
@@ -259,15 +265,16 @@ try:
                     self.renderer.clock.tick(FPS)
 
                 elif self.game_active:
+                    # 1. Обработка пользовательских событий (клавиши, мышь, закрытие окна)
                     for event in pygame.event.get():
                         if event.type == pygame.QUIT:
                             self.stop_refresh = True
                             self.running = False
                         else:
                             self.input_handler.handle_event(event, self.ui_state, self.state)
+                    # 2. Всегда перерисовываем актуальное состояние (даже если событий не было)
                     self.renderer.render(self.state, self.ui_state)
                     self.renderer.clock.tick(FPS)
-
                 else:
                     self.show_menu = True
 

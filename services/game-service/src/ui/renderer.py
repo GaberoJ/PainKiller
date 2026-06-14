@@ -10,39 +10,57 @@ class AssetManager:
         self.load_sprites()
 
     def load_sprites(self):
-        keys = list(DEFAULT_SPRITES.keys())
-        for key in keys:
-            f = self.root / f"{key}.png"
-            if f.exists():
+        # Загружаем все PNG файлы из папки assets
+        if self.root.exists():
+            for file_path in self.root.glob("*.png"):
+                key = file_path.stem  # имя файла без расширения
                 try:
-                    surf = pygame.image.load(str(f)).convert_alpha()
+                    surf = pygame.image.load(str(file_path)).convert_alpha()
                     self.sprites[key] = surf
-                except Exception:
+                    print(f"Loaded sprite: {key}")
+                except Exception as e:
+                    print(f"Failed to load {key}: {e}")
                     self.sprites[key] = None
-            else:
-                t = self.root / f"{key}.txt"
-                if t.exists():
+        else:
+            print(f"Assets folder not found: {self.root}")
+        
+        # Загружаем спрайты из DEFAULT_SPRITES (для совместимости с txt-конфигами)
+        for key in DEFAULT_SPRITES.keys():
+            if key not in self.sprites:
+                f = self.root / f"{key}.png"
+                if f.exists():
                     try:
-                        txt = t.read_text().strip()
-                        if txt.lower().startswith("color:"):
-                            parts = txt.split(":", 1)[1].strip().split(",")
-                            r, g, b = [int(p.strip()) for p in parts[:3]]
-                            surf = pygame.Surface((CELL_SIZE, CELL_SIZE), pygame.SRCALPHA)
-                            surf.fill((r, g, b))
-                            self.sprites[key] = surf
-                        else:
-                            self.sprites[key] = None
+                        surf = pygame.image.load(str(f)).convert_alpha()
+                        self.sprites[key] = surf
+                        print(f"Loaded sprite (legacy): {key}")
                     except Exception:
                         self.sprites[key] = None
                 else:
-                    self.sprites[key] = None
+                    # пробуем txt-конфиг
+                    t = self.root / f"{key}.txt"
+                    if t.exists():
+                        try:
+                            txt = t.read_text().strip()
+                            if txt.lower().startswith("color:"):
+                                parts = txt.split(":", 1)[1].strip().split(",")
+                                r, g, b = [int(p.strip()) for p in parts[:3]]
+                                surf = pygame.Surface((CELL_SIZE, CELL_SIZE), pygame.SRCALPHA)
+                                surf.fill((r, g, b))
+                                self.sprites[key] = surf
+                            else:
+                                self.sprites[key] = None
+                        except Exception:
+                            self.sprites[key] = None
+                    else:
+                        self.sprites[key] = None
 
     def get_sprite(self, key: str):
         return self.sprites.get(key)
 
 class Renderer:
-    def __init__(self):
+    def __init__(self, game_ui):
         pygame.init()
+        self.game_ui = game_ui
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         pygame.display.set_caption("Painkiller: Pain Domain")
         self.clock = pygame.time.Clock()
@@ -79,12 +97,26 @@ class Renderer:
         height = map_data.get("height", GRID_HEIGHT)
         walls = map_data.get("walls", [[False] * width for _ in range(height)])
 
+        # Спрайты для текущего уровня
+        floor_sprite = self.assets.get_sprite(f"floor{self.game_ui.current_level}")
+        wall_sprite = self.assets.get_sprite(f"wall{self.game_ui.current_level}")
+
         for y in range(height):
             for x in range(width):
                 rect = pygame.Rect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE)
-                color = COLORS["wall"] if walls[y][x] else COLORS["floor"]
-                pygame.draw.rect(self.screen, color, rect)
-                pygame.draw.rect(self.screen, COLORS["grid"], rect, 1)
+                if walls[y][x]:
+                    if wall_sprite:
+                        scaled = pygame.transform.smoothscale(wall_sprite, (CELL_SIZE, CELL_SIZE))
+                        self.screen.blit(scaled, rect.topleft)
+                    else:
+                        pygame.draw.rect(self.screen, COLORS["wall"], rect)
+                else:
+                    if floor_sprite:
+                        scaled = pygame.transform.smoothscale(floor_sprite, (CELL_SIZE, CELL_SIZE))
+                        self.screen.blit(scaled, rect.topleft)
+                    else:
+                        pygame.draw.rect(self.screen, COLORS["floor"], rect)
+                # pygame.draw.rect(self.screen, COLORS["grid"], rect, 1)
 
     def draw_player(self, player_data: dict):
         pos = player_data.get("position")
@@ -143,8 +175,16 @@ class Renderer:
                 x, y = pos.get("x", 0), pos.get("y", 0)
             else:
                 x, y = pos
-            key = item.get("type") or "item"
-            sprite = self.assets.get_sprite(key)
+            item_type = item.get("type", "")
+            if item_type == "chest":
+                # Используем специальный спрайт для сундука
+                sprite = self.assets.get_sprite(CHEST_FILENAME.replace(".png", ""))
+                if not sprite:
+                    sprite = self.assets.get_sprite("chest")
+            else:
+                sprite = self.assets.get_sprite(item_type)
+            sprite = self.assets.get_sprite(CHEST_FILENAME.replace(".png", ""))
+            # sprite = self.assets.get_sprite(item_type)#пока что для всех предметов, но в будущем можно будет по типу выбирать разные спрайты
             rect = pygame.Rect(x * CELL_SIZE + 10, y * CELL_SIZE + 10, CELL_SIZE - 20, CELL_SIZE - 20)
             if sprite:
                 surf = pygame.transform.smoothscale(sprite, (rect.w, rect.h))
@@ -165,10 +205,16 @@ class Renderer:
         portrait_rect = pygame.Rect(x, y, PORTRAIT_SIZE, PORTRAIT_SIZE)
         pygame.draw.rect(self.screen, (36, 36, 48), portrait_rect)
         pygame.draw.rect(self.screen, (72, 72, 88), portrait_rect, 3)
-        sprite_key = player.get("sprite") or "player"
-        sprite = self.assets.get_sprite(sprite_key)
-        if sprite:
-            surf = pygame.transform.smoothscale(sprite, (PORTRAIT_SIZE - 8, PORTRAIT_SIZE - 8))
+        # sprite_key = player.get("sprite") or "player"
+        # sprite = self.assets.get_sprite(sprite_key)
+        # if sprite:
+        #     surf = pygame.transform.smoothscale(sprite, (PORTRAIT_SIZE - 8, PORTRAIT_SIZE - 8))
+        #     self.screen.blit(surf, (portrait_rect.x + 4, portrait_rect.y + 4))
+        portrait_sprite = self.assets.get_sprite("portrait")
+        if not portrait_sprite:
+            portrait_sprite = self.assets.get_sprite("player")  # fallback
+        if portrait_sprite:
+            surf = pygame.transform.smoothscale(portrait_sprite, (PORTRAIT_ICON_SIZE, PORTRAIT_ICON_SIZE))
             self.screen.blit(surf, (portrait_rect.x + 4, portrait_rect.y + 4))
 
         # Имя
@@ -237,7 +283,17 @@ class Renderer:
             if i < len(skills):
                 skill = skills[i]
                 # Иконка
-                icon = skill.get("icon")
+                icon = None
+                skill_id = skill.get("id")
+                if skill_id:
+                    icon = self.assets.get_sprite(f"skill_{skill_id}")
+                if not icon:
+                    # Пробуем по имени (приводим к нижнему регистру, заменяем пробелы)
+                    skill_name = skill.get("name", "").lower().replace(" ", "_")
+                    icon = self.assets.get_sprite(f"skill_{skill_name}")
+                    
+                if not icon:
+                    icon = skill.get("icon")  # старый способ (если был загружен)
                 if icon:
                     scaled_icon = pygame.transform.smoothscale(icon, (SKILL_ICON_SIZE, SKILL_ICON_SIZE))
                     self.screen.blit(scaled_icon, (slot_rect.x + 8, slot_rect.y + (slot_height - SKILL_ICON_SIZE)//2))

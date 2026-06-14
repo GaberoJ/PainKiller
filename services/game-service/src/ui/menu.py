@@ -82,7 +82,7 @@ class Menu:
 # Skill Choice Screen (shop or free upgrade)
 # ------------------------------------------------------------
 class SkillChoiceScreen:
-    def __init__(self, screen, skills, title, is_shop, player_souls=0, on_select=None, on_cancel=None):
+    def __init__(self, screen, skills, title, is_shop, player_souls=0, on_select=None, on_cancel=None, renderer=None):
         self.screen = screen
         self.skills = skills
         self.title = title
@@ -90,6 +90,7 @@ class SkillChoiceScreen:
         self.player_souls = player_souls
         self.on_select = on_select
         self.on_cancel = on_cancel
+        self.renderer = renderer
         self.font = pygame.font.Font(None, FONT_SIZE_NORMAL)
         self.font_large = pygame.font.Font(None, FONT_SIZE_LARGE)
         self.selected_index = None
@@ -142,11 +143,19 @@ class SkillChoiceScreen:
             pygame.draw.rect(self.screen, (40, 40, 60), rect, border_radius=12)
             pygame.draw.rect(self.screen, (120, 120, 160), rect, 2, border_radius=12)
 
-            icon = skill.get("icon")
+            icon = None
+            if self.renderer:
+                skill_id = skill.get("id")
+                if skill_id:
+                    icon = self.renderer.assets.get_sprite(f"skill_{skill_id}")
+                if not icon:
+                    skill_name = skill.get("name", "").lower().replace(" ", "_")
+                    icon = self.renderer.assets.get_sprite(f"skill_{skill_name}")
             if icon:
                 scaled_icon = pygame.transform.smoothscale(icon, (80, 80))
                 self.screen.blit(scaled_icon, (rect.x + (rect.w - 80) // 2, rect.y + 20))
             else:
+                # fallback: прямоугольник-заглушка
                 pygame.draw.rect(self.screen, (80, 80, 100), (rect.x + rect.w // 2 - 40, rect.y + 20, 80, 80), border_radius=8)
 
             name = self.font.render(skill["name"], True, (255, 255, 200))

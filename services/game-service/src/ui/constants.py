@@ -54,6 +54,7 @@ INVENTORY_GAP = 12
 
 # Portrait area (увеличено)
 PORTRAIT_SIZE = 140
+PORTRAIT_ICON_SIZE = 132
 
 # Networking defaults
 GAME_SERVICE_URL = "http://localhost:8000"
@@ -83,8 +84,8 @@ STAT_BAR_WIDTH = 200          # ширина полоски
 # Параметры блока скиллов
 SKILL_SLOT_HEIGHT = 80        # высота одного слота скилла
 SKILL_SLOT_GAP = 10           # отступ между слотами
-SKILL_ICON_SIZE = 48          # размер иконки скилла
-SKILL_NAME_OFFSET_X = 65      # отступ для названия от левого края слота
+SKILL_ICON_SIZE = 80          # размер иконки скилла
+SKILL_NAME_OFFSET_X = 90      # отступ для названия от левого края слота
 SKILL_DESC_OFFSET_Y = 36      # отступ для описания по Y
 SKILL_COST_OFFSET_Y = 58      # отступ для цены/кулдауна по Y
 SKILL_DESCR_LENGTH = 50         # максимальная длина описания скилла
@@ -100,3 +101,9 @@ MESSAGE_BOTTOM_OFFSET = 50    # отступ от низа окна до соо�
 
 # Параметры тултипа (всплывающая подсказка)
 TOOLTIP_PADDING = 8           # отступ внутри тултипа
+
+# Имя файла портрета
+PORTRAIT_FILENAME = "portrait.png"
+
+# Имя файла сундука
+CHEST_FILENAME = "chest.png"

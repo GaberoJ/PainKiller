@@ -3,8 +3,7 @@ from typing import List, Tuple, Dict, Any
 from state import Map, Mob, Item, Player, Skill, GameState
 
 
-def generate_room(seed: int = 42, difficulty: int = 1) -> Tuple[Map, List[Mob], List[Item]]:
-    """Генерирует комнату 12x12 со стенами, мобами и предметами."""
+def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tuple[Map, List[Mob], List[Item]]:
     random.seed(seed)
 
     width = 12
@@ -19,107 +18,71 @@ def generate_room(seed: int = 42, difficulty: int = 1) -> Tuple[Map, List[Mob], 
         walls[y][0] = True
         walls[y][width - 1] = True
 
-    num_internal_walls = random.randint(2, 4)
-    for _ in range(num_internal_walls):
-        wx = random.randint(2, width - 3)
-        wy = random.randint(2, height - 3)
-        walls[wy][wx] = True
+    if room_id != 3:
+        num_internal_walls = random.randint(2, 4)
+        for _ in range(num_internal_walls):
+            wx = random.randint(2, width - 3)
+            wy = random.randint(2, height - 3)
+            walls[wy][wx] = True
 
     game_map = Map(width=width, height=height, walls=walls)
 
     mobs = []
     occupied_positions = set()
+    occupied_positions.add((width // 2, height // 2))
 
-    mob_types = ["gnarl_hound", "chain_spirit", "bone_archer", "doubter"]
-    num_mobs = 3 + difficulty
-
-    for i in range(num_mobs):
-        while True:
-            x = random.randint(1, width - 2)
-            y = random.randint(1, height - 2)
-            if not walls[y][x] and (x, y) not in occupied_positions and (x, y) != (0, 0):
-                occupied_positions.add((x, y))
-                break
-
-        mob_type = random.choice(mob_types)
-        if mob_type == "gnarl_hound":
-            hp = 12
-            attack = 4
-            armor = 0
-            ai_type = "basic"
-            ap = 3
-            max_ap = 3
-        elif mob_type == "chain_spirit":
-            hp = 8
-            attack = 5
-            armor = 0
-            ai_type = "basic"
-            ap = 3
-            max_ap = 3
-        elif mob_type == "bone_archer":
-            hp = 10
-            attack = 3
-            armor = 0
-            ai_type = "basic"
-            ap = 3
-            max_ap = 3
-        elif mob_type == "doubter":
-            hp = 20
-            attack = 6
-            armor = 1
-            ai_type = "llm"
-            ap = 3
-            max_ap = 3
+    if room_id == 3:
+        if difficulty == 3:
+            boss = Mob(
+                id=1,
+                type="architect",
+                hp=150,
+                max_hp=150,
+                position=(width - 3, height // 2),
+                attack_damage=20,
+                ap=3,
+                max_ap=3
+            )
         else:
-            hp = 10
-            attack = 3
-            armor = 0
-            ai_type = "basic"
-            ap = 3
-            max_ap = 3
+            boss = Mob(
+                id=1,
+                type="pain_anchor",
+                hp=60 + difficulty * 20,
+                max_hp=60 + difficulty * 20,
+                position=(width - 3, height // 2),
+                attack_damage=12 + difficulty * 2,
+                ap=2,
+                max_ap=2
+            )
+        mobs.append(boss)
+    else:
+        mob_types = ["gnarl_hound", "chain_spirit", "bone_archer", "doubter"]
+        num_mobs = 2 + difficulty
 
-        mob = Mob(
-            id=i + 1,
-            type=mob_type,
-            hp=hp,
-            max_hp=hp,
-            position=(x, y),
-            attack_damage=attack,
-            armor=armor,
-            ai_type=ai_type,
-            ap=ap,
-            max_ap=max_ap
-        )
-        mobs.append(mob)
+        for i in range(num_mobs):
+            while True:
+                x = random.randint(1, width - 2)
+                y = random.randint(1, height - 2)
+                if not walls[y][x] and (x, y) not in occupied_positions:
+                    if x == 11 and (y == 5 or y == 6):
+                        continue
+                    occupied_positions.add((x, y))
+                    m_type = random.choice(mob_types)
+                    
+                    test_hp = (25 + difficulty * 5) - 10
+                    test_hp = max(5, test_hp)
+
+                    mobs.append(Mob(
+                        id=i + 1,
+                        type=m_type,
+                        hp=test_hp,
+                        max_hp=test_hp,
+                        position=(x, y),
+                        attack_damage=4 + difficulty * 2
+                    ))
+                    break
 
     items = []
-    item_types = ["health_potion", "sin_potion", "grenade"]
-    num_items = random.randint(1, 2)
-
-    for i in range(num_items):
-        while True:
-            x = random.randint(1, width - 2)
-            y = random.randint(1, height - 2)
-            if not walls[y][x] and (x, y) not in occupied_positions:
-                occupied_positions.add((x, y))
-                break
-
-        item_type = random.choice(item_types)
-        if item_type == "health_potion":
-            value = random.randint(10, 20)
-        elif item_type == "sin_potion":
-            value = 2
-        else:
-            value = 10
-
-        item = Item(
-            id=i + 1,
-            name=item_type,
-            type=item_type,
-            value=value,
-            position=(x, y)
-        )
-        items.append(item)
 
     return game_map, mobs, items
 
@@ -184,24 +147,13 @@ def create_starting_player(map_width: int = 12, map_height: int = 12) -> Player:
 
 def reset_game_state(seed: int = 42, difficulty: int = 1) -> GameState:
     """Создаёт полностью новый GameState с заданным сидом."""
-    game_map, mobs, items = generate_room(seed, difficulty)
+    game_map, mobs, items = generate_room(seed, difficulty, room_id=1)
 
     state = GameState(width=game_map.width, height=game_map.height)
     state.map = game_map
+    state.current_level = difficulty
+    state.current_room = 1
     state.player = create_starting_player(game_map.width, game_map.height)
-
-    mob_dict = {}
-    for mob in mobs:
-        mob_dict[mob.id] = mob
-    state.mobs = mob_dict
-
-    item_dict = {}
-    for item in items:
-        item_dict[item.id] = item
-    state.items = item_dict
-
-    state.turn_count = 0
-    state.game_over = False
-    state.victory = False
-
+    state.mobs = {mob.id: mob for mob in mobs}
+    state.items = {item.id: item for item in items}
     return state

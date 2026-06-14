@@ -240,7 +240,6 @@ try:
             self.running = True
             self.stop_refresh = False
             self.load_initial_state()
-            # Создаём меню с флагом has_saved_game
             self.menu = Menu(self.renderer.screen, self._on_play_click, self.quit_game, self.open_shop, self.has_saved_game)
 
             while self.running:
@@ -257,22 +256,23 @@ try:
                     for event in pygame.event.get():
                         if event.type == pygame.QUIT:
                             self.running = False
-                        self.skill_choice_screen.handle_event(event)
-                    # Проверяем, не закрыт ли экран в результате обработки
+                        else:
+                            if self.skill_choice_screen:
+                                self.skill_choice_screen.handle_event(event)
+                                if self.skill_choice_screen is None:
+                                    break
                     if self.skill_choice_screen:
                         self.skill_choice_screen.draw()
                     pygame.display.flip()
                     self.renderer.clock.tick(FPS)
 
                 elif self.game_active:
-                    # 1. Обработка пользовательских событий (клавиши, мышь, закрытие окна)
                     for event in pygame.event.get():
                         if event.type == pygame.QUIT:
                             self.stop_refresh = True
                             self.running = False
                         else:
                             self.input_handler.handle_event(event, self.ui_state, self.state)
-                    # 2. Всегда перерисовываем актуальное состояние (даже если событий не было)
                     self.renderer.render(self.state, self.ui_state)
                     self.renderer.clock.tick(FPS)
                 else:

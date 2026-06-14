@@ -218,7 +218,7 @@ class Renderer:
             self.screen.blit(surf, (portrait_rect.x + 4, portrait_rect.y + 4))
 
         # Имя
-        name = player.get("name", "Hero")
+        name = player.get("name", "Sinner")
         name_surf = self.font_large.render(name, True, COLORS["text"])
         self.screen.blit(name_surf, (x + PORTRAIT_SIZE + UI_PADDING, y + 8))
 

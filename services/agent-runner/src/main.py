@@ -37,6 +37,11 @@ async def lifespan(app: FastAPI):
 
     await asyncio.sleep(2)
 
+    if os.getenv("DISABLE_PLAYER_AGENT", "false").lower() == "true":
+        logger.info("Player agent disabled — waiting for manual control...")
+        while True:
+            await asyncio.sleep(100)
+
     try:
         config = AgentConfig()
         config.validate()

@@ -48,7 +48,7 @@ class GameAction(BaseModel):
 
             "use_item:\n"
             "- Consume an item from inventory.\n"
-            "- Prefer healing items when injured.\n"
+            "- Prefer healing items only when injured.\n"
             "- Prefer powerful buffs or emergency consumables.\n"
             "- Do not waste consumables without immediate value.\n\n"
 

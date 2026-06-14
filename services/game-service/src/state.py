@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 import random
 
 
+
 @dataclass
 class Item:
     id: int
@@ -202,12 +203,17 @@ class GameState:
         self.turn_count: int = 0
         self.game_over: bool = False
         self.victory: bool = False
+        self.current_level: int = 1
+        self.current_room: int = 1
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "turn": self.turn_count,
             "game_over": self.game_over,
             "victory": self.victory,
+            "current_level": self.current_level,
+            "current_room": self.current_room,
+            "door_open": len(self.mobs) == 0,
             "player": self.player.to_dict() if self.player else None,
             "map": {
                 "width": self.map.width,
@@ -245,12 +251,13 @@ class GameState:
                 skill.decrease_cooldown()
 
     def check_game_end(self):
-        if self.player and self.player.hp <= 0:
+        if self.player.hp <= 0:
             self.game_over = True
-            self.victory = False
-        elif len(self.mobs) == 0:
-            self.game_over = True
-            self.victory = True
+            return
+        if not self.mobs:
+            if self.current_level == 3 and self.current_room == 3:
+                self.victory = True
+                self.game_over = True
 
     def attack_mob(self, mob_id: int) -> Dict[str, Any]:
         if mob_id not in self.mobs:
@@ -270,6 +277,19 @@ class GameState:
             "mob_hp": mob.hp,
             "message": f"Hit {mob.type} for {actual_damage} damage"
         }
+
+        hp_percent = self.player.hp / self.player.max_hp
+        if hp_percent <= 0.75:
+            if hp_percent <= 0.25:
+                vamp_coefficient = 0.50
+            else:
+                vamp_coefficient = 0.50 - (hp_percent - 0.25) * 0.8
+            
+            heal_amount = int(actual_damage * vamp_coefficient)
+            if heal_amount > 0:
+                self.player.hp = min(self.player.max_hp, self.player.hp + heal_amount)
+                result["message"] += f" [Вампиризм +{heal_amount} HP ({int(vamp_coefficient*100)}%)]"
+
         if mob.hp <= 0:
             self.remove_mob(mob_id)
             self.player.add_sin(1)
@@ -294,6 +314,8 @@ class GameState:
             return {"error": "invalid direction"}
         nx = self.player.position[0] + dx
         ny = self.player.position[1] + dy
+        if self.check_door_transition(nx, ny):
+            return {"message": f"Вы перешли в Комнату {self.current_room} Уровня {self.current_level}!"}
         if not self.map.is_walkable(nx, ny):
             return {"error": "blocked by wall or out of bounds"}
         if not self.player.spend_ap(1):
@@ -619,3 +641,50 @@ class GameState:
                     mob.ap -= 1
 
         return {"actions": actions}
+    
+    def check_door_transition(self, new_x: int, new_y: int) -> bool:
+        if len(self.mobs) == 0 and new_x == 11 and (new_y == 5 or new_y == 6):
+            self.next_room()
+            return True
+        return False
+
+    def next_room(self):
+        from map_generator import generate_room
+       
+        is_new_level = False
+        if self.current_room < 3:
+            self.current_room += 1
+        else:
+            self.current_room = 1
+            self.current_level += 1
+            is_new_level = True
+
+        from state import Item
+        new_item_id = len(self.player.inventory) + 1
+        if is_new_level:
+            self.player.max_hp += 20
+            self.player.hp = self.player.max_hp
+            
+            self.player.inventory.append(
+                Item(id=new_item_id, name="holy_grail", type="health_potion", value=50, position=(0,0))
+            )
+            print(f"[ПЕРЕХОД] Новый Уровень {self.current_level}! Здоровье ПОЛНОСТЬЮ восстановлено.")
+        else:
+            self.player.inventory.append(
+                Item(id=new_item_id, name="health_potion", type="health_potion", value=20, position=(0,0))
+            )
+            print(f"[НАГРАДА] Комната зачищена. Зелье добавлено в инвентарь.")
+
+        next_seed = 42 + self.current_level * 10 + self.current_room
+        game_map, new_mobs, new_items = generate_room(seed=next_seed, difficulty=self.current_level, room_id=self.current_room)
+        
+        self.map = game_map
+        self.mobs = {mob.id: mob for mob in new_mobs}
+        self.items = {item.id: item for item in new_items}
+        
+        if is_new_level:
+            self.player.position = (self.width // 2, self.height // 2)
+        else:
+            self.player.position = (1, self.height // 2)
+        self.player.reset_ap()
+        self.turn_count = 0

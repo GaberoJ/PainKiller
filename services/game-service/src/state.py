@@ -353,6 +353,24 @@ class GameState:
         else:
             return {"error": f"unknown item type: {item.type}"}
 
+    def has_line_of_sight(self, from_x: int, from_y: int, to_x: int, to_y: int) -> bool:
+        """Проверяет, есть ли прямая видимость без стен"""
+        if from_x == to_x and from_y == to_y:
+            return True
+        if from_x == to_x:
+            step_y = 1 if to_y > from_y else -1
+            for y in range(from_y + step_y, to_y, step_y):
+                if not self.map.is_walkable(from_x, y):
+                    return False
+            return True
+        if from_y == to_y:
+            step_x = 1 if to_x > from_x else -1
+            for x in range(from_x + step_x, to_x, step_x):
+                if not self.map.is_walkable(x, from_y):
+                    return False
+            return True
+        return False
+
     def use_skill(self, skill_id: int, target_x: int, target_y: int) -> Dict[str, Any]:
         skill = next((s for s in self.player.skills if s.id == skill_id), None)
         if not skill:
@@ -363,6 +381,9 @@ class GameState:
         distance = abs(px - target_x) + abs(py - target_y)
         if distance > skill.range:
             return {"error": f"Target too far! Distance: {distance}, max range: {skill.range}"}
+
+        if not self.has_line_of_sight(px, py, target_x, target_y):
+            return {"error": "No line of sight to target! Something is blocking the skill."}
 
         if target_x < 0 or target_x >= self.width or target_y < 0 or target_y >= self.height:
             return {"error": "target coordinates out of bounds"}

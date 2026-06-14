@@ -69,9 +69,9 @@ class InputHandler:
     def handle_panel_click(self, mx, my, ui_state, state):
         panel_left = MAP_PIXEL_WIDTH
         # Слоты скиллов (вертикальные)
-        skills_start_y = UI_PADDING + 190
-        slot_height = 80
-        slot_gap = 10
+        skills_start_y = UI_PADDING + PANEL_SKILLS_START_Y + 30   # +30 из draw_skills
+        slot_height = SKILL_SLOT_HEIGHT
+        slot_gap = SKILL_SLOT_GAP
         for i in range(4):
             slot_y = skills_start_y + i * (slot_height + slot_gap)
             slot_rect = pygame.Rect(panel_left + UI_PADDING, slot_y, PANEL_WIDTH - 2 * UI_PADDING, slot_height)
@@ -79,9 +79,9 @@ class InputHandler:
                 self.select_skill(i + 1, ui_state)
                 return
         # Слоты инвентаря (вертикальные)
-        inv_start_y = UI_PADDING + 510
-        inv_slot_height = 46
-        inv_slot_gap = 6
+        inv_start_y = UI_PADDING + PANEL_INVENTORY_START_Y + 30   # +30 из draw_inventory
+        inv_slot_height = INVENTORY_SLOT_HEIGHT
+        inv_slot_gap = INVENTORY_SLOT_GAP
         for i in range(6):
             inv_y = inv_start_y + i * (inv_slot_height + inv_slot_gap)
             inv_rect = pygame.Rect(panel_left + UI_PADDING, inv_y, PANEL_WIDTH - 2 * UI_PADDING, inv_slot_height)

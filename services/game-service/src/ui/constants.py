@@ -2,7 +2,7 @@
 # Reduce default cell size to fit smaller displays and lower window width
 # Fit a 1080px width: map + panel should not exceed 1080
 # Keep GRID_WIDTH=20 and compute cell to fit: choose CELL_SIZE=40 -> MAP=800
-CELL_SIZE = 72
+CELL_SIZE = 80
 GRID_WIDTH = 12
 GRID_HEIGHT = 12
 MAP_PIXEL_WIDTH = GRID_WIDTH * CELL_SIZE
@@ -10,7 +10,7 @@ MAP_PIXEL_HEIGHT = GRID_HEIGHT * CELL_SIZE
 SPRITE_SIZE = 108
 
 # Narrow panel to fit 1080 total width
-PANEL_WIDTH = 380          # увеличено
+PANEL_WIDTH = 480          # увеличено
 WINDOW_WIDTH = MAP_PIXEL_WIDTH + PANEL_WIDTH
 WINDOW_HEIGHT = max(MAP_PIXEL_HEIGHT, 800)
 
@@ -31,14 +31,15 @@ COLORS = {
     "accent": (125, 185, 255),
     "health": (220, 90, 100),
     "fury": (220, 190, 85),
-    "sin": (170, 70, 170),
+    "sin": (182, 40, 230),
     "slot_empty": (45, 45, 55),
+    "souls": (230, 150, 40),
 }
 
 # Fonts (увеличены)
-FONT_SIZE_SMALL = 16
-FONT_SIZE_NORMAL = 20
-FONT_SIZE_LARGE = 28
+FONT_SIZE_SMALL = 20
+FONT_SIZE_NORMAL = 28
+FONT_SIZE_LARGE = 36
 
 # FPS
 FPS = 60
@@ -52,7 +53,7 @@ INVENTORY_SLOT_SIZE = 50
 INVENTORY_GAP = 12
 
 # Portrait area (увеличено)
-PORTRAIT_SIZE = 100
+PORTRAIT_SIZE = 140
 
 # Networking defaults
 GAME_SERVICE_URL = "http://localhost:8000"
@@ -72,7 +73,7 @@ PANEL_STATS_X_OFFSET = PORTRAIT_SIZE + UI_PADDING
 
 # Смещение по Y от верха панели до заголовка "Skills" и "Inventory"
 PANEL_SKILLS_START_Y = 160
-PANEL_INVENTORY_START_Y = 480
+PANEL_INVENTORY_START_Y = 550
 
 # Параметры строки со статами (HP, Fury)
 STAT_ROW_HEIGHT = 40          # высота одной строки статов
@@ -86,6 +87,7 @@ SKILL_ICON_SIZE = 48          # размер иконки скилла
 SKILL_NAME_OFFSET_X = 65      # отступ для названия от левого края слота
 SKILL_DESC_OFFSET_Y = 36      # отступ для описания по Y
 SKILL_COST_OFFSET_Y = 58      # отступ для цены/кулдауна по Y
+SKILL_DESCR_LENGTH = 50         # максимальная длина описания скилла
 
 # Параметры блока инвентаря
 INVENTORY_SLOT_HEIGHT = 46    # высота одного слота инвентаря

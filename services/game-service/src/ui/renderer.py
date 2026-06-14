@@ -153,7 +153,6 @@ class Renderer:
                 pygame.draw.rect(self.screen, COLORS["item"], rect)
                 pygame.draw.rect(self.screen, (200, 180, 50), rect, 2)
 
-    # Новая отрисовка правой панели (вертикальная компоновка)
     def draw_side_panel(self, player: dict, ui_state: dict):
         panel_rect = pygame.Rect(MAP_PIXEL_WIDTH, 0, PANEL_WIDTH, WINDOW_HEIGHT)
         pygame.draw.rect(self.screen, COLORS["panel_bg"], panel_rect)
@@ -177,35 +176,35 @@ class Renderer:
         name_surf = self.font_large.render(name, True, COLORS["text"])
         self.screen.blit(name_surf, (x + PORTRAIT_SIZE + UI_PADDING, y + 8))
 
-        # Статы: HP, Fury, Sin, AP в две строки
-        stats_x = x + PORTRAIT_SIZE + UI_PADDING
+        # Статы: HP, Fury, Sin, AP
+        stats_x = x + PANEL_STATS_X_OFFSET
         stats_y = y + 44
 
         hp = player.get("hp", 0)
         max_hp = player.get("max_hp", 1)
-        self.draw_stat_row(stats_x, stats_y, "HP", hp, max_hp, COLORS["health"], 200)
+        self.draw_stat_row(stats_x, stats_y, "HP", hp, max_hp, COLORS["health"], STAT_BAR_WIDTH)
 
         fury = player.get("fury", 0)
         max_fury = player.get("max_fury", 10)
-        self.draw_stat_row(stats_x, stats_y + 40, "Fury", fury, max_fury, COLORS["fury"], 200)
+        self.draw_stat_row(stats_x, stats_y + STAT_ROW_HEIGHT, "Fury", fury, max_fury, COLORS["fury"], STAT_BAR_WIDTH)
 
         sin = player.get("sin", 0)
         sin_text = f"Sin: {sin}"
-        self.screen.blit(self.font.render(sin_text, True, COLORS["sin"]), (stats_x, stats_y + 80))
+        self.screen.blit(self.font.render(sin_text, True, COLORS["sin"]), (stats_x, stats_y + STAT_ROW_HEIGHT * 2))
 
         ap = player.get("ap", 0)
         max_ap = player.get("max_ap", 5)
         ap_text = f"AP: {ap}/{max_ap}"
-        self.screen.blit(self.font.render(ap_text, True, COLORS["accent"]), (stats_x + 120, stats_y + 80))
+        self.screen.blit(self.font.render(ap_text, True, COLORS["accent"]), (stats_x + 120, stats_y + STAT_ROW_HEIGHT * 2))
 
         # Скиллы (вертикальный список)
-        self.draw_skills(player.get("skills", []), ui_state, player, x, y + 160)
+        self.draw_skills(player.get("skills", []), ui_state, player, x, y + PANEL_SKILLS_START_Y)
 
         # Инвентарь (вертикальный список)
-        self.draw_inventory(player.get("inventory", []), x, y + 480)
+        self.draw_inventory(player.get("inventory", []), x, y + PANEL_INVENTORY_START_Y)
 
         # Сообщение (одна строка внизу)
-        self.draw_message(ui_state.get("message", ""), x, WINDOW_HEIGHT - 50)
+        self.draw_message(ui_state.get("message", ""), x, WINDOW_HEIGHT - MESSAGE_BOTTOM_OFFSET)
 
     def draw_stat_row(self, x: int, y: int, label: str, value: int, maximum: int, color: tuple, width: int):
         self.screen.blit(self.font.render(f"{label}: {value}/{maximum}", True, color), (x, y))
@@ -222,8 +221,8 @@ class Renderer:
         # Заголовок
         self.screen.blit(self.font_large.render("Skills", True, COLORS["text"]), (panel_x, start_y))
         slot_width = PANEL_WIDTH - 2 * UI_PADDING
-        slot_height = 80
-        slot_gap = 10
+        slot_height = SKILL_SLOT_HEIGHT
+        slot_gap = SKILL_SLOT_GAP
         selected_slot = ui_state.get("selected_skill")
         mouse = pygame.mouse.get_pos()
         ui_state["skill_hover_text"] = None
@@ -237,39 +236,38 @@ class Renderer:
 
             if i < len(skills):
                 skill = skills[i]
-                # Иконка (если есть)
+                # Иконка
                 icon = skill.get("icon")
                 if icon:
-                    scaled_icon = pygame.transform.smoothscale(icon, (48, 48))
-                    self.screen.blit(scaled_icon, (slot_rect.x + 8, slot_rect.y + 16))
+                    scaled_icon = pygame.transform.smoothscale(icon, (SKILL_ICON_SIZE, SKILL_ICON_SIZE))
+                    self.screen.blit(scaled_icon, (slot_rect.x + 8, slot_rect.y + (slot_height - SKILL_ICON_SIZE)//2))
                 else:
-                    # Заглушка
-                    pygame.draw.rect(self.screen, (80, 80, 100), (slot_rect.x + 8, slot_rect.y + 16, 48, 48), border_radius=4)
+                    pygame.draw.rect(self.screen, (80, 80, 100), (slot_rect.x + 8, slot_rect.y + (slot_height - SKILL_ICON_SIZE)//2, SKILL_ICON_SIZE, SKILL_ICON_SIZE), border_radius=4)
 
                 # Название
                 name = skill.get("name", "Skill")
                 name_surf = self.font.render(name, True, COLORS["text"])
-                self.screen.blit(name_surf, (slot_rect.x + 65, slot_rect.y + 12))
+                self.screen.blit(name_surf, (slot_rect.x + SKILL_NAME_OFFSET_X, slot_rect.y + 12))
 
-                # Описание (одна строка)
+                # Описание
                 desc = skill.get("description", "")
-                if len(desc) > 35:
-                    desc = desc[:32] + "..."
+                if len(desc) > SKILL_DESCR_LENGTH:
+                    desc = desc[:SKILL_DESCR_LENGTH-3] + "..."
                 desc_surf = self.font_small.render(desc, True, COLORS["text"])
-                self.screen.blit(desc_surf, (slot_rect.x + 65, slot_rect.y + 36))
+                self.screen.blit(desc_surf, (slot_rect.x + SKILL_NAME_OFFSET_X, slot_rect.y + SKILL_DESC_OFFSET_Y))
 
                 # Стоимость и кулдаун
                 cost = skill.get("fury_cost", 0)
                 cd = skill.get("current_cooldown", 0)
                 bottom_text = f"Cost: {cost}f" + (f"  CD:{cd}" if cd else "")
                 bottom_surf = self.font_small.render(bottom_text, True, COLORS["accent"])
-                self.screen.blit(bottom_surf, (slot_rect.x + 65, slot_rect.y + 58))
+                self.screen.blit(bottom_surf, (slot_rect.x + SKILL_NAME_OFFSET_X, slot_rect.y + SKILL_COST_OFFSET_Y))
 
                 # Ховер тултип
                 if slot_rect.collidepoint(mouse):
                     ui_state["skill_hover_text"] = f"{skill.get('name','Skill')}: {skill.get('description','')}"
 
-                # Затемнение если недоступно
+                # Затемнение
                 unavailable = (cd > 0) or (player_fury < cost)
                 if unavailable:
                     overlay = pygame.Surface((slot_width, slot_height), pygame.SRCALPHA)
@@ -282,7 +280,7 @@ class Renderer:
                 empty_text = self.font.render("Empty", True, COLORS["text"])
                 self.screen.blit(empty_text, (slot_rect.x + 10, slot_rect.y + 30))
 
-            # Номер слота (1-4)
+            # Номер слота
             num_surf = self.font_small.render(str(i + 1), True, COLORS["accent"])
             self.screen.blit(num_surf, (slot_rect.right - 22, slot_rect.bottom - 24))
 
@@ -293,8 +291,8 @@ class Renderer:
     def draw_inventory(self, inventory: list, panel_x: int, start_y: int):
         self.screen.blit(self.font_large.render("Inventory", True, COLORS["text"]), (panel_x, start_y))
         slot_width = PANEL_WIDTH - 2 * UI_PADDING
-        slot_height = 46
-        slot_gap = 6
+        slot_height = INVENTORY_SLOT_HEIGHT
+        slot_gap = INVENTORY_SLOT_GAP
 
         for i in range(6):
             y = start_y + 30 + i * (slot_height + slot_gap)
@@ -305,17 +303,15 @@ class Renderer:
             if i < len(inventory):
                 item = inventory[i]
                 name = item.get("name", "Item")
-                # Иконка
                 key = item.get("type") or "item"
                 sprite = self.assets.get_sprite(key)
                 if sprite:
-                    surf = pygame.transform.smoothscale(sprite, (32, 32))
-                    self.screen.blit(surf, (slot_rect.x + 6, slot_rect.y + 7))
+                    surf = pygame.transform.smoothscale(sprite, (INVENTORY_ICON_SIZE, INVENTORY_ICON_SIZE))
+                    self.screen.blit(surf, (slot_rect.x + 6, slot_rect.y + (slot_height - INVENTORY_ICON_SIZE)//2))
                 else:
-                    pygame.draw.rect(self.screen, (80, 80, 100), (slot_rect.x + 6, slot_rect.y + 7, 32, 32), border_radius=4)
-                # Название
+                    pygame.draw.rect(self.screen, (80, 80, 100), (slot_rect.x + 6, slot_rect.y + (slot_height - INVENTORY_ICON_SIZE)//2, INVENTORY_ICON_SIZE, INVENTORY_ICON_SIZE), border_radius=4)
                 name_surf = self.font_small.render(name, True, COLORS["text"])
-                self.screen.blit(name_surf, (slot_rect.x + 46, slot_rect.y + 14))
+                self.screen.blit(name_surf, (slot_rect.x + INVENTORY_ICON_SIZE + 14, slot_rect.y + (slot_height - self.font_small.get_height())//2))
             else:
                 empty_text = self.font_small.render("Empty", True, COLORS["text"])
                 self.screen.blit(empty_text, (slot_rect.x + 10, slot_rect.y + 14))
@@ -323,10 +319,9 @@ class Renderer:
     def draw_message(self, message: str, panel_x: int, y: int):
         if not message:
             return
-        box = pygame.Rect(panel_x, y, PANEL_WIDTH - 2 * UI_PADDING, 40)
+        box = pygame.Rect(panel_x, y, PANEL_WIDTH - 2 * UI_PADDING, MESSAGE_BOX_HEIGHT)
         pygame.draw.rect(self.screen, (30, 30, 40), box, border_radius=6)
         pygame.draw.rect(self.screen, COLORS["panel_border"], box, 1, border_radius=6)
-        # Обрезаем длинное сообщение
         if len(message) > 45:
             message = message[:42] + "..."
         msg_surf = self.font.render(message, True, COLORS["accent"])

@@ -357,19 +357,21 @@ class GameState:
         """Проверяет, есть ли прямая видимость без стен"""
         if from_x == to_x and from_y == to_y:
             return True
-        if from_x == to_x:
-            step_y = 1 if to_y > from_y else -1
-            for y in range(from_y + step_y, to_y, step_y):
-                if not self.map.is_walkable(from_x, y):
-                    return False
-            return True
-        if from_y == to_y:
-            step_x = 1 if to_x > from_x else -1
-            for x in range(from_x + step_x, to_x, step_x):
-                if not self.map.is_walkable(x, from_y):
-                    return False
-            return True
-        return False
+        dx = to_x - from_x
+        dy = to_y - from_y
+        step_x = 1 if dx > 0 else -1 if dx < 0 else 0
+        step_y = 1 if dy > 0 else -1 if dy < 0 else 0
+        steps = max(abs(dx), abs(dy))
+        x = from_x
+        y = from_y
+        for _ in range(steps):
+            x += step_x
+            y += step_y
+            if x == to_x and y == to_y:
+                return True
+            if not self.map.is_walkable(x, y):
+                return False
+        return True
 
     def use_skill(self, skill_id: int, target_x: int, target_y: int) -> Dict[str, Any]:
         skill = next((s for s in self.player.skills if s.id == skill_id), None)

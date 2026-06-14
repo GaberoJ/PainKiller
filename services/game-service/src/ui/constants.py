@@ -10,17 +10,17 @@ MAP_PIXEL_HEIGHT = GRID_HEIGHT * CELL_SIZE
 SPRITE_SIZE = 108
 
 # Narrow panel to fit 1080 total width
-PANEL_WIDTH = 280
+PANEL_WIDTH = 380          # увеличено
 WINDOW_WIDTH = MAP_PIXEL_WIDTH + PANEL_WIDTH
 WINDOW_HEIGHT = max(MAP_PIXEL_HEIGHT, 800)
 
 UI_PADDING = 16
 
-# Colors
+# Colors (без изменений)
 COLORS = {
     "bg": (12, 12, 16),
-    "floor": (45, 45, 60),#(30, 30, 40)
-    "wall": (30, 30, 40), #(45, 45, 60)
+    "floor": (45, 45, 60),
+    "wall": (30, 30, 40),
     "grid": (55, 55, 75),
     "player": (100, 200, 120),
     "mob": (215, 70, 70),
@@ -35,24 +35,24 @@ COLORS = {
     "slot_empty": (45, 45, 55),
 }
 
-# Fonts
-FONT_SIZE_SMALL = 13
-FONT_SIZE_NORMAL = 14
-FONT_SIZE_LARGE = 20
+# Fonts (увеличены)
+FONT_SIZE_SMALL = 16
+FONT_SIZE_NORMAL = 20
+FONT_SIZE_LARGE = 28
 
 # FPS
 FPS = 60
 
-# Skill slot layout
-SKILL_SLOT_SIZE = 56
-SKILL_GAP = 10
+# Skill slot layout (для совместимости оставлены, но используются по-новому)
+SKILL_SLOT_SIZE = 100
+SKILL_GAP = 15
 
 # Inventory layout
-INVENTORY_SLOT_SIZE = 40
-INVENTORY_GAP = 8
+INVENTORY_SLOT_SIZE = 50
+INVENTORY_GAP = 12
 
-# Portrait area
-PORTRAIT_SIZE = 72
+# Portrait area (увеличено)
+PORTRAIT_SIZE = 100
 
 # Networking defaults
 GAME_SERVICE_URL = "http://localhost:8000"
@@ -66,3 +66,35 @@ DEFAULT_SPRITES = {
     "doubter": None,
     "harvester": None,
 }
+
+# Смещение для статов (после портрета)
+PANEL_STATS_X_OFFSET = PORTRAIT_SIZE + UI_PADDING
+
+# Смещение по Y от верха панели до заголовка "Skills" и "Inventory"
+PANEL_SKILLS_START_Y = 160
+PANEL_INVENTORY_START_Y = 480
+
+# Параметры строки со статами (HP, Fury)
+STAT_ROW_HEIGHT = 40          # высота одной строки статов
+STAT_BAR_HEIGHT = 14          # высота полоски
+STAT_BAR_WIDTH = 200          # ширина полоски
+
+# Параметры блока скиллов
+SKILL_SLOT_HEIGHT = 80        # высота одного слота скилла
+SKILL_SLOT_GAP = 10           # отступ между слотами
+SKILL_ICON_SIZE = 48          # размер иконки скилла
+SKILL_NAME_OFFSET_X = 65      # отступ для названия от левого края слота
+SKILL_DESC_OFFSET_Y = 36      # отступ для описания по Y
+SKILL_COST_OFFSET_Y = 58      # отступ для цены/кулдауна по Y
+
+# Параметры блока инвентаря
+INVENTORY_SLOT_HEIGHT = 46    # высота одного слота инвентаря
+INVENTORY_SLOT_GAP = 6        # отступ между слотами
+INVENTORY_ICON_SIZE = 32      # размер иконки предмета
+
+# Параметры сообщения (внизу панели)
+MESSAGE_BOX_HEIGHT = 40       # высота строки сообщения
+MESSAGE_BOTTOM_OFFSET = 50    # отступ от низа окна до сообщения
+
+# Параметры тултипа (всплывающая подсказка)
+TOOLTIP_PADDING = 8           # отступ внутри тултипа

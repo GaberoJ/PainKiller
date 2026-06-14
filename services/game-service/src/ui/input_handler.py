@@ -49,22 +49,45 @@ class InputHandler:
             else:
                 self.handle_map_click(mx, my, ui_state, state)
 
+    # def handle_panel_click(self, mx, my, ui_state, state):
+    #     panel_left = MAP_PIXEL_WIDTH
+    #     skill_area_top = PORTRAIT_SIZE + UI_PADDING * 2 + 44
+    #     if skill_area_top <= my <= skill_area_top + SKILL_SLOT_SIZE:
+    #         for i in range(4):
+    #             rect = pygame.Rect(panel_left + UI_PADDING + i * (SKILL_SLOT_SIZE + SKILL_GAP), skill_area_top, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE)
+    #             if rect.collidepoint(mx, my):
+    #                 self.select_skill(i + 1, ui_state)
+    #                 return
+    #     inv_top = skill_area_top + SKILL_SLOT_SIZE + 84
+    #     if inv_top <= my <= inv_top + INVENTORY_SLOT_SIZE:
+    #         for i in range(6):
+    #             rect = pygame.Rect(panel_left + UI_PADDING + i * (INVENTORY_SLOT_SIZE + INVENTORY_GAP), inv_top, INVENTORY_SLOT_SIZE, INVENTORY_SLOT_SIZE)
+    #             if rect.collidepoint(mx, my):
+    #                 self.use_inventory_slot(i + 1, ui_state, state)
+    #                 return
+
     def handle_panel_click(self, mx, my, ui_state, state):
         panel_left = MAP_PIXEL_WIDTH
-        skill_area_top = PORTRAIT_SIZE + UI_PADDING * 2 + 44
-        if skill_area_top <= my <= skill_area_top + SKILL_SLOT_SIZE:
-            for i in range(4):
-                rect = pygame.Rect(panel_left + UI_PADDING + i * (SKILL_SLOT_SIZE + SKILL_GAP), skill_area_top, SKILL_SLOT_SIZE, SKILL_SLOT_SIZE)
-                if rect.collidepoint(mx, my):
-                    self.select_skill(i + 1, ui_state)
-                    return
-        inv_top = skill_area_top + SKILL_SLOT_SIZE + 84
-        if inv_top <= my <= inv_top + INVENTORY_SLOT_SIZE:
-            for i in range(6):
-                rect = pygame.Rect(panel_left + UI_PADDING + i * (INVENTORY_SLOT_SIZE + INVENTORY_GAP), inv_top, INVENTORY_SLOT_SIZE, INVENTORY_SLOT_SIZE)
-                if rect.collidepoint(mx, my):
-                    self.use_inventory_slot(i + 1, ui_state, state)
-                    return
+        # Слоты скиллов (вертикальные)
+        skills_start_y = UI_PADDING + 190
+        slot_height = 80
+        slot_gap = 10
+        for i in range(4):
+            slot_y = skills_start_y + i * (slot_height + slot_gap)
+            slot_rect = pygame.Rect(panel_left + UI_PADDING, slot_y, PANEL_WIDTH - 2 * UI_PADDING, slot_height)
+            if slot_rect.collidepoint(mx, my):
+                self.select_skill(i + 1, ui_state)
+                return
+        # Слоты инвентаря (вертикальные)
+        inv_start_y = UI_PADDING + 510
+        inv_slot_height = 46
+        inv_slot_gap = 6
+        for i in range(6):
+            inv_y = inv_start_y + i * (inv_slot_height + inv_slot_gap)
+            inv_rect = pygame.Rect(panel_left + UI_PADDING, inv_y, PANEL_WIDTH - 2 * UI_PADDING, inv_slot_height)
+            if inv_rect.collidepoint(mx, my):
+                self.use_inventory_slot(i + 1, ui_state, state)
+                return
 
     def handle_map_click(self, mx, my, ui_state, state):
         gx = mx // CELL_SIZE

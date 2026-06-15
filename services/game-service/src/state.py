@@ -21,6 +21,20 @@ class Item:
             "position": {"x": self.position[0], "y": self.position[1]}
         }
 
+@dataclass
+class Door:
+    id: int
+    name: str
+    position: Tuple[int, int]
+    is_open: bool = False
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "is_open": self.is_open,
+            "position": {"x": self.position[0], "y": self.position[1]}
+        }
 
 @dataclass
 class Skill:
@@ -151,6 +165,7 @@ class Map:
     width: int
     height: int
     walls: List[List[bool]]
+    doors: List[Door] = field(default_factory=list)
 
     def is_walkable(self, x: int, y: int) -> bool:
         return 0 <= x < self.width and 0 <= y < self.height and not self.walls[y][x]
@@ -231,7 +246,8 @@ class GameState:
             "map": {
                 "width": self.map.width,
                 "height": self.map.height,
-                "walls": self.map.walls
+                "walls": self.map.walls,
+                "doors": [door.to_dict() for door in self.map.doors]
             } if self.map else None,
             "mobs": [mob.to_dict() for mob in self.mobs.values()],
             "items": [item.to_dict() for item in self.items.values()]
@@ -667,9 +683,15 @@ class GameState:
         return {"actions": actions}
     
     def check_door_transition(self, new_x: int, new_y: int) -> bool:
-        if len(self.mobs) == 0 and new_x == 11 and (new_y == 5 or new_y == 6):
+        door = next((d for d in self.map.doors if d.position == (new_x, new_y)), None)
+        if door:
+            if len(self.mobs) > 0:
+                return False
+            for d in self.map.doors:
+                d.is_open = True
             self.next_room()
             return True
+            
         return False
 
     def next_room(self):
@@ -700,7 +722,12 @@ class GameState:
             print(f"[НАГРАДА] Комната зачищена. Зелье добавлено в инвентарь.")
 
         next_seed = 42 + self.current_level * 10 + self.current_room
-        game_map, new_mobs, new_items = generate_room(seed=next_seed, difficulty=self.current_level, room_id=self.current_room)
+        
+        game_map, new_mobs, new_items = generate_room(
+            seed=next_seed, 
+            difficulty=self.current_level, 
+            room_id=self.current_room
+        )
         
         self.map = game_map
         self.mobs = {mob.id: mob for mob in new_mobs}
@@ -710,5 +737,6 @@ class GameState:
             self.player.position = (self.width // 2, self.height // 2)
         else:
             self.player.position = (1, self.height // 2)
+            
         self.player.reset_ap()
         self.turn_count = 0

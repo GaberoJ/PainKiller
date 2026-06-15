@@ -1,6 +1,6 @@
 import random
 from typing import List, Tuple, Dict, Any
-from state import Map, Mob, Item, Player, Skill, GameState
+from state import Map, Door, Mob, Item, Player, Skill, GameState
 
 
 def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tuple[Map, List[Mob], List[Item]]:
@@ -25,7 +25,18 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
             wy = random.randint(2, height - 3)
             walls[wy][wx] = True
 
-    game_map = Map(width=width, height=height, walls=walls)
+    doors = []
+    walls[5][width - 1] = False
+    walls[6][width - 1] = False
+        
+    if room_id == 3:
+        doors.append(Door(id=1, name="left_teleport", position=(width - 1, 5), is_open=False))
+        doors.append(Door(id=2, name="right_teleport", position=(width - 1, 6), is_open=False))
+    else:
+        doors.append(Door(id=1, name="left_door", position=(width - 1, 5), is_open=False))
+        doors.append(Door(id=2, name="right_door", position=(width - 1, 6), is_open=False))
+
+    game_map = Map(width=width, height=height, walls=walls, doors=doors)
 
     mobs = []
     occupied_positions = set()

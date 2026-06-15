@@ -98,6 +98,7 @@ class Player:
     armor: int = 0
     ap: int = 5
     max_ap: int = 5
+    souls: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -111,7 +112,8 @@ class Player:
             "sin": self.sin,
             "armor": self.armor,
             "ap": self.ap,
-            "max_ap": self.max_ap
+            "max_ap": self.max_ap,
+            "souls": self.souls
         }
 
     def take_damage(self, damage: int) -> int:
@@ -206,6 +208,17 @@ class GameState:
         self.current_level: int = 1
         self.current_room: int = 1
 
+    def add_skill(self, skill: Skill):
+        """Добавляет скилл игроку (если есть свободный слот и скилл ещё не изучен)"""
+        for s in self.player.skills:
+            if s.id == skill.id:
+                return False
+
+        if len(self.player.skills) < 4:
+            self.player.skills.append(skill)
+            return True
+        return False
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "turn": self.turn_count,
@@ -294,6 +307,7 @@ class GameState:
             self.remove_mob(mob_id)
             self.player.add_sin(1)
             self.player.add_fury(1)
+            self.player.souls += 20
             result["mob_killed"] = True
             result["message"] += f", {mob.type} died. Sin +1, Fury +1."
         else:
@@ -421,16 +435,26 @@ class GameState:
         positions = CombatSystem.get_affected_positions((target_x, target_y), skill.aoe_pattern, self.width,
                                                         self.height)
         affected_mobs = []
+
         for x, y in positions:
             mob = self.get_mob_at(x, y)
             if mob:
-                final_damage = CombatSystem.apply_damage_with_sin(skill.damage, self.player.sin, is_dealing=True)
+                if skill.aoe_pattern == "3x3":
+                    if x == target_x and y == target_y:
+                        damage = skill.damage
+                    else:
+                        damage = skill.damage // 2
+                else:
+                    damage = skill.damage
+
+                final_damage = CombatSystem.apply_damage_with_sin(damage, self.player.sin, is_dealing=True)
                 actual = mob.take_damage(final_damage)
                 affected_mobs.append({"mob_id": mob.id, "damage": actual, "mob_hp": mob.hp})
                 if mob.hp <= 0:
                     self.remove_mob(mob.id)
                     self.player.add_sin(1)
                     self.player.add_fury(1)
+                    self.player.souls += 20
         skill.current_cooldown = skill.cooldown
         return {
             "skill_id": skill_id,

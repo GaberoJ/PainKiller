@@ -203,14 +203,27 @@ try:
         def on_skill_purchased(self, idx, skill):
             if self.skill_choice_screen.is_shop:
                 price = skill.get("price", 0)
-                if self.player_souls >= price:
-                    self.player_souls -= price
-                    self.ui_state["message"] = f"Куплен {skill['name']} за {price} душ"
-                    # TODO: real API call to add skill
-                else:
-                    self.ui_state["message"] = f"Не хватает душ (нужно {price})"
+                try:
+                    response = requests.post(
+                        f"{GAME_SERVICE_URL}/add_skill",
+                        json={"skill_id": skill.get("id")}
+                    )
+                    if response.status_code == 200:
+                        data = response.json()
+                        self.ui_state["message"] = f"Куплен {skill['name']} за {price} душ"
+                        self.refresh_state()
+                    else:
+                        error = response.json().get('detail', 'Unknown error')
+                        self.ui_state["message"] = f"Ошибка: {error}"
+                except Exception as e:
+                    self.ui_state["message"] = f"Ошибка: {e}"
             else:
-                self.ui_state["message"] = f"Выбран бесплатный скилл: {skill['name']}"
+                try:
+                    requests.post(f"{GAME_SERVICE_URL}/add_skill", json={"skill_id": skill.get("id")})
+                    self.ui_state["message"] = f"Получен скилл: {skill['name']}"
+                    self.refresh_state()
+                except Exception as e:
+                    self.ui_state["message"] = f"Ошибка: {e}"
             self.close_skill_choice()
 
         def close_skill_choice(self):

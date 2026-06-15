@@ -141,7 +141,8 @@ def create_starting_player(map_width: int = 12, map_height: int = 12) -> Player:
         sin=0,
         armor=0,
         ap=5,
-        max_ap=5
+        max_ap=5,
+        souls = 100
     )
 
 
@@ -157,3 +158,50 @@ def reset_game_state(seed: int = 42, difficulty: int = 1) -> GameState:
     state.mobs = {mob.id: mob for mob in mobs}
     state.items = {item.id: item for item in items}
     return state
+
+
+def get_skill_by_id(skill_id: int) -> Skill:
+    """Возвращает скилл по ID для добавления игроку"""
+    skills = {
+        1: Skill(
+            id=1,
+            name="Righteous Blade",
+            description="Single target attack dealing 10 damage",
+            fury_cost=1,
+            cooldown=0,
+            damage=10,
+            aoe_pattern="single",
+            range=1
+        ),
+        2: Skill(
+            id=2,
+            name="Chain of Pain",
+            description="Attack all enemies in a horizontal line",
+            fury_cost=2,
+            cooldown=1,
+            damage=6,
+            aoe_pattern="line_3",
+            range=2
+        ),
+        101: Skill(
+            id=101,
+            name="Circle of Penance",
+            description="Deals 3 damage to all enemies within 2 cells radius",
+            fury_cost=3,
+            cooldown=2,
+            damage=3,
+            aoe_pattern="circle_2",
+            range=0
+        ),
+        102: Skill(
+            id=102,
+            name="Corruption Explosion",
+            description="8 damage in center, 4 on edges of 3x3 square",
+            fury_cost=3,
+            cooldown=2,
+            damage=8,
+            aoe_pattern="3x3",
+            range=4
+        ),
+    }
+    return skills.get(skill_id)

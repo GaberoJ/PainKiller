@@ -49,9 +49,33 @@ async def lifespan(app: FastAPI):
         game_state = reset_game_state()
     yield
 
+class AddSkillRequest(BaseModel):
+    skill_id: int
 
 app = FastAPI(lifespan=lifespan)
 
+
+@app.post("/add_skill")
+def add_skill(req: AddSkillRequest):
+    state = get_state()
+    from map_generator import get_skill_by_id
+    skill = get_skill_by_id(req.skill_id)
+    if not skill:
+        raise HTTPException(status_code=404, detail="Skill not found")
+    price = 0
+    if req.skill_id == 101:
+        price = 50
+    elif req.skill_id == 102:
+        price = 70
+
+    if state.player.souls < price:
+        raise HTTPException(status_code=400, detail=f"Not enough souls. Need {price}, have {state.player.souls}")
+
+    if state.add_skill(skill):
+        state.player.souls -= price
+        return {"message": f"Skill {skill.name} added", "souls": state.player.souls}
+    else:
+        raise HTTPException(status_code=400, detail="No free skill slots or skill already learned")
 
 @app.get("/health")
 def health():

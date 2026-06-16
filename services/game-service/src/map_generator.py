@@ -6,8 +6,9 @@ from state import Map, Door, Mob, Item, Player, Skill, GameState
 def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tuple[Map, List[Mob], List[Item]]:
     random.seed(seed)
 
-    width = 12
-    height = 12
+    width = 13
+    height = 13
+    middle = height // 2 + 1
 
     walls = [[False for _ in range(width)] for _ in range(height)]
 
@@ -27,33 +28,33 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
 
     doors = []
     if room_id == 1:
-        walls[5][width - 1] = False
-        walls[6][width - 1] = False
-        doors.append(Door(id=1, name="right_door", position=(width - 1, 5), is_open=False))
-        doors.append(Door(id=2, name="right_door", position=(width - 1, 6), is_open=False))
+        #walls[5][width - 1] = False
+        walls[middle][width - 1] = False
+        # doors.append(Door(id=1, name="right_door", position=(width - 1, 5), is_open=False))
+        doors.append(Door(id=2, name="left_door", position=(width - 1, middle), is_open=False))
 
     elif room_id == 2:
-        walls[5][0] = False
-        walls[6][0] = False
-        doors.append(Door(id=3, name="left_door", position=(0, 5), is_open=False))
-        doors.append(Door(id=4, name="left_door", position=(0, 6), is_open=False))
+        # walls[5][0] = False
+        walls[middle][0] = False
+        # doors.append(Door(id=3, name="left_door", position=(0, 5), is_open=False))
+        doors.append(Door(id=4, name="left_door", position=(0, middle), is_open=False))
 
-        walls[5][width - 1] = False
-        walls[6][width - 1] = False
-        doors.append(Door(id=1, name="right_door", position=(width - 1, 5), is_open=False))
-        doors.append(Door(id=2, name="right_door", position=(width - 1, 6), is_open=False))
+        # walls[5][width - 1] = False
+        walls[middle][width - 1] = False
+        # doors.append(Door(id=1, name="right_door", position=(width - 1, 5), is_open=False))
+        doors.append(Door(id=2, name="right_door", position=(width - 1, middle), is_open=False))
 
     elif room_id == 3:
-        walls[5][0] = False
-        walls[6][0] = False
-        doors.append(Door(id=3, name="left_door", position=(0, 5), is_open=False))
-        doors.append(Door(id=4, name="left_door", position=(0, 6), is_open=False))
+        # walls[5][0] = False
+        walls[middle][0] = False
+        # doors.append(Door(id=3, name="left_door", position=(0, 5), is_open=False))
+        doors.append(Door(id=4, name="left_door", position=(0, middle), is_open=False))
 
     game_map = Map(width=width, height=height, walls=walls, doors=doors)
 
     mobs = []
     occupied_positions = set()
-    occupied_positions.add((width // 2, height // 2))
+    occupied_positions.add((middle, middle))
 
     if room_id == 3:
         if difficulty == 3:
@@ -62,7 +63,7 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
                 type="architect",
                 hp=150,
                 max_hp=150,
-                position=(width - 3, height // 2),
+                position=(width - 3, middle),
                 attack_damage=20,
                 ap=3,
                 max_ap=3
@@ -73,12 +74,25 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
                 type="pain_anchor",
                 hp=60 + difficulty * 20,
                 max_hp=60 + difficulty * 20,
-                position=(width - 3, height // 2),
+                position=(width - 3, middle),
                 attack_damage=12 + difficulty * 2,
                 ap=2,
                 max_ap=2
             )
         mobs.append(boss)
+
+        statue = Mob(
+            id=99,
+            type="statue",
+            hp=50,
+            max_hp=50,
+            position=(middle, middle),
+            attack_damage=0,
+            ap=0,       # <-- Добавляем сюда
+            max_ap=0
+        )
+        mobs.append(statue)
+
     else:
         mob_types = ["gnarl_hound", "chain_spirit", "bone_archer", "doubter"]
         num_mobs = 2 + difficulty
@@ -152,8 +166,8 @@ def create_starting_items() -> List[Item]:
 
 def create_starting_player(map_width: int = 12, map_height: int = 12) -> Player:
     """Создаёт начальное состояние игрока в центре карты с AP=3."""
-    center_x = map_width // 2
-    center_y = map_height // 2
+    center_x = map_width // 2 + 1
+    center_y = map_height // 2 + 1
     return Player(
         hp=100,
         max_hp=100,

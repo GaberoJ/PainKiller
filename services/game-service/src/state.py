@@ -319,6 +319,9 @@ class GameState:
         mx, my = mob.position
         if abs(px - mx) + abs(py - my) != 1:
             return {"error": "mob not adjacent"}
+        if mob.type == "statue":
+            if len(self.mobs) > 1:
+                return {"error": "The Statue is protected by the Boss! Defeat the Boss first."}
         if not self.player.spend_ap(1):
             return {"error": "No action points left. End your turn."}
         base_damage = CombatSystem.calculate_base_damage()
@@ -349,12 +352,13 @@ class GameState:
             self.player.souls += 20
             result["mob_killed"] = True
             result["message"] += f", {mob.type} died. Sin +1, Fury +1."
-            if len(self.mobs) == 0:
-                if self.current_room == 3:
-                    print("[SYSTEM] Boss defeated! Immediate transition to the next level.")
-                    self.next_room()
-                    result["message"] += " Boss defeated! Level cleared. Transitioning to the next level instantly."
-                else:
+            if mob.type == "statue":
+                self.next_room()
+                result["message"] = "You shattered the Statue! Descending to the next level..."
+            else:
+                if len(self.mobs) == 1 and "statue" in [m.type for m in self.mobs.values()]:
+                    result["message"] += " Boss defeated! The Statue's shield shattered. Destroy it to progress!"
+                elif len(self.mobs) == 0:
                     if self.map and hasattr(self.map, 'doors'):
                         for d in self.map.doors:
                             if d.name == "right_door":

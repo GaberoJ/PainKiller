@@ -319,7 +319,6 @@ class AgentLoop:
             "available_directions": available_directions,
             "recent_fails": list(self.recent_fails),
         }
-        logger.info(f"STATE: {state}")
         return state
 
     def _build_state(self, player_state: dict, game_map: dict) -> dict:

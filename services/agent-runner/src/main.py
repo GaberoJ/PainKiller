@@ -75,18 +75,16 @@ async def lifespan(app: FastAPI):
             config.llm_provider,
             openai_api_key=config.openai_api_key,
             openai_api_base=config.openai_api_base,
+            gigachat_credentials=config.gigachat_credentials,
             llm_model=config.llm_model,
-            yandex_api_key=config.yandex_api_key,
-            yandex_folder_id=config.yandex_folder_id
         )
 
         mob_llm_client = get_llm_provider(
             config.llm_provider,
             openai_api_key=config.openai_api_key,
             openai_api_base=config.openai_api_base,
+            gigachat_credentials=config.gigachat_credentials,
             llm_model=config.llm_model,
-            yandex_api_key=config.yandex_api_key,
-            yandex_folder_id=config.yandex_folder_id,
             is_mob=True
         )
         

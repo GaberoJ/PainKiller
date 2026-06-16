@@ -1,4 +1,5 @@
 from typing import Literal, Optional
+from gigachat.models import Function
 
 from pydantic import (
     BaseModel,
@@ -27,36 +28,39 @@ class GameAction(BaseModel):
             "- Then consider attack_mob.\n"
             "- Move only if neither skill nor attack gives better value.\n\n"
 
-            "move_player:\n"
+            "If all enemies are defeated:\n"
+            "- Collect remaining items.\n"
+            "- Move toward the exit.\n"
+
+            "move_player(direction):\n"
             "- Move exactly one tile.\n"
-            "- Use only when movement improves position, creates future combat value, "
-            "or reaches a useful item.\n"
-            "- Do not move if a ready skill can already solve the turn.\n"
+            "- Use when movement creates future combat value, reaches a useful item"
+            "or progresses toward the level exit.\n"
             "- Never move into walls, blocked cells, or off-map positions.\n\n"
 
-            "attack_mob:\n"
+            "attack_mob(mob_id):\n"
             "- Perform a basic melee attack on an adjacent enemy.\n"
             "- Use when no ready skill is clearly better, or when melee is the best immediate choice.\n"
             "- Prefer enemies with low HP, high threat, or those blocking movement.\n\n"
 
-            "use_skill:\n"
+            "use_skill(skill_id, target_x, target_y):\n"
             "- Cast a special ability.\n"
             "- This is often the best action when it is READY and affordable.\n"
             "- Strongly prefer skills that deal meaningful damage, hit multiple enemies, "
             "or create a strong tactical advantage.\n"
             "- If the skill can win the turn without movement, do not move instead.\n\n"
 
-            "use_item:\n"
+            "use_item(item_id):\n"
             "- Consume an item from inventory.\n"
             "- Prefer healing items only when injured.\n"
             "- Prefer powerful buffs or emergency consumables.\n"
             "- Do not waste consumables without immediate value.\n\n"
 
-            "defend:\n"
+            "defend()\n"
             "- Increase survivability this turn.\n"
             "- Use when incoming damage is likely and no stronger proactive action exists.\n\n"
 
-            "skip_turn:\n"
+            "skip_turn():\n"
             "- Recover 2 HP.\n"
             "- Use only when no meaningful attack, skill, item, defense, or movement action "
             "would improve the situation."
@@ -67,10 +71,13 @@ class GameAction(BaseModel):
         default=None,
         description=(
             "Required only when action='move_player'.\n"
-            "Move exactly one tile in the chosen direction.\n"
+            "Coordinate system:\n"
+            "- up = (x, y-1)\n"
+            "- down = (x, y+1)\n"
+            "- left = (x-1, y)\n"
+            "- right = (x+1, y)\n"
             "Choose a direction that improves tactical position.\n"
             "Avoid walls, blocked cells, dead ends, and recently failed moves.\n"
-            "Do not move randomly."
         )
     )
 
@@ -162,14 +169,14 @@ class MobAction(BaseModel):
         description=(
             "Choose exactly one action for this turn.\n\n"
 
-            "attack:\n"
+            "attack():\n"
             "- Perform a melee attack against the player.\n"
             "- Strongly prefer attacking when the player is adjacent.\n"
             "- Attacking is usually the highest-value action because it directly advances victory.\n"
             "- Do not move instead if an attack is already available.\n"
             "- Do not heal or buff if the player can be damaged immediately.\n\n"
 
-            "move:\n"
+            "move(direction):\n"
             "- Move exactly one tile.\n"
             "- Use only when attack is not possible or movement creates a better tactical position.\n"
             "- Prefer moving closer to the player.\n"
@@ -178,13 +185,13 @@ class MobAction(BaseModel):
             "- Do not move randomly.\n"
             "- Do not move away from the player unless survival or tactical positioning clearly benefits.\n\n"
 
-            "empower:\n"
+            "empower(mob_id):\n"
             "- Apply a beneficial buff to self or an ally.\n"
             "- Prefer buffs that significantly increase damage, durability, mobility, or utility.\n"
             "- Prefer empowering allies that can immediately threaten the player.\n"
             "- Avoid using empower repeatedly when the target already has sufficient buffs."
 
-            "heal:\n"
+            "heal(mob_id):\n"
             "- Restore health to self or an ally.\n"
             "- Prefer healing when HP is low or a valuable ally is in danger.\n"
             "- Prefer the most injured important target.\n"
@@ -232,3 +239,95 @@ class MobAction(BaseModel):
             raise ValueError(f"{self.action} requires target_mob_id")
 
         return self
+    
+
+def get_player_functions() -> list[Function]:
+    return [
+        Function(
+            name="game_action",
+            description=(
+                "Choose exactly one valid player action. "
+                "Return arguments for the action."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": GameAction.model_fields["action"].description,
+                        "enum": [
+                            "move_player",
+                            "attack_mob",
+                            "use_skill",
+                            "use_item",
+                            "defend",
+                            "skip_turn",
+                        ],
+                    },
+                    "direction": {
+                        "type": "string",
+                        "description": GameAction.model_fields["direction"].description,
+                        "enum": ["up", "down", "left", "right"],
+                    },
+                    "mob_id": {
+                        "type": "integer",
+                        "description": GameAction.model_fields["mob_id"].description,
+                    },
+                    "skill_id": {
+                        "type": "integer",
+                        "description": GameAction.model_fields["skill_id"].description,
+                    },
+                    "target_x": {
+                        "type": "integer",
+                        "description": GameAction.model_fields["target_x"].description,
+                    },
+                    "target_y": {
+                        "type": "integer",
+                        "description": GameAction.model_fields["target_y"].description,
+                    },
+                    "item_id": {
+                        "type": "integer",
+                        "description": GameAction.model_fields["item_id"].description,
+                    },
+                },
+                "required": ["action"],
+            },
+        )
+    ]
+
+
+def get_mob_functions() -> list[Function]:
+    return [
+        Function(
+            name="game_action",
+            description=(
+                "Choose exactly one valid mob action. "
+                "Return arguments for the action."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": MobAction.model_fields["action"].description,
+                        "enum": [
+                            "attack",
+                            "move",
+                            "heal",
+                            "empower",
+                        ],
+                    },
+                    "direction": {
+                        "type": "string",
+                        "description": MobAction.model_fields["direction"].description,
+                        "enum": ["up", "down", "left", "right"],
+                    },
+                    "target_mob_id": {
+                        "type": "integer",
+                        "description": MobAction.model_fields["target_mob_id"].description,
+                    },
+                },
+                "required": ["action"],
+            },
+        )
+    ]

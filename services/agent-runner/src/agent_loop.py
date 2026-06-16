@@ -50,7 +50,8 @@ class AgentLoop:
 
         self.policy_prefix = (
             "You are a tactical roguelike player.\n"
-            "Goal order: survive > defeat enemies > use strong skills effectively > preserve resources > avoid useless movement.\n"
+            "Goal order: survive > defeat enemies > use strong skills effectively > preserve resources.\n"
+            "After all enemies are defeated, immediately travel to the exit to enter the next level.\n"
             "\n"
             "Decision rules:\n"
             "1) Always verify that the chosen action can actually be executed.\n"
@@ -59,7 +60,7 @@ class AgentLoop:
             "4) If a READY skill can hit an enemy, kill an enemy, hit multiple enemies, or create a strong tactical advantage, "
             "prefer use_skill over attack_mob and over move_player.\n"
             "5) If no skill is clearly valuable, then prefer attack_mob when an enemy is adjacent.\n"
-            "6) Move only if it improves position, closes distance, escapes danger, or enables a better future action.\n"
+            "6) Move if it improves position, closes distance, escapes danger, or enables a better future action.\n"
             "7) Do not move if a strong skill can solve the turn without movement.\n"
             "8) Use an item only when it has immediate tactical value.\n"
             "9) Defend only if threatened and no better proactive action exists.\n"
@@ -129,11 +130,6 @@ class AgentLoop:
         pos = player_state.get("position", {"x": 0, "y": 0})
         x, y = self._normalize_position(pos)
 
-        game_map = game_map.get("map")
-        width = game_map.get("width", 0)
-        height = game_map.get("height", 0)
-        walls = game_map.get("walls", [])
-
         directions = {
             "up": (x, y - 1),
             "down": (x, y + 1),
@@ -144,7 +140,7 @@ class AgentLoop:
         available = []
         occupied = self._occupied_positions(player_state, game_map)
         for direction, (new_x, new_y) in directions.items():
-            if 0 <= new_x < width and 0 <= new_y < height and not walls[new_y][new_x] and not (new_x, new_y) in occupied:
+            if self._is_walkable(new_x, new_y, game_map) and not (new_x, new_y) in occupied:
                 available.append(direction)
         return available
     
@@ -169,6 +165,9 @@ class AgentLoop:
             for dx in range(-1, 2):
                 for dy in range(-1, 2):
                     positions.append((cx + dx, cy + dy))
+        elif pattern == "line_4":
+            for dx in range(-2, 3):
+                positions.append((cx + dx, cy))
         return [(x, y) for x, y in positions if 0 <= x < width and 0 <= y < height]
     
     def _has_line_of_sight(self, pos: dict, to_x: int, to_y: int, game_map: dict) -> bool:
@@ -305,14 +304,34 @@ class AgentLoop:
             "recent_fails": list(self.recent_fails),
         }
         return observation
+    
+    def next_room(self, player_state: dict, game_map: dict) -> dict:
+        doors = game_map["map"]["doors"]
+        exit_positions = [door["position"] for door in doors]
+
+        p_pos = player_state.get("position", {"x": 0, "y": 0})
+
+        available_directions = self._get_available_directions(player_state, game_map)
+
+        state = {
+            "exit_positions": exit_positions,
+            "player_position": p_pos,
+            "available_directions": available_directions,
+            "recent_fails": list(self.recent_fails),
+        }
+        return state
 
     def _build_state(self, player_state: dict, game_map: dict) -> dict:
+        if self.stats.victory:
+            return {
+                "mode": "next_room",
+                "state": self.next_room(player_state, game_map),
+            }
         if self.bootstrap_sent:
             return {
                 "mode": "step",
                 "state": self.observe(player_state, game_map),
             }
-        
         self.bootstrap_sent=True
         return {
             "mode": "bootstrap",
@@ -351,22 +370,9 @@ class AgentLoop:
 
         if action_type == "move_player":
             direction = action.get("direction")
-            if direction not in {"up", "down", "left", "right"}:
+            available_directions = self._get_available_directions(player_state, game_map)
+            if direction not in available_directions:
                 return False, "invalid move direction"
-            
-            dxdy = {
-                "up": (0, -1),
-                "down": (0, 1),
-                "left": (-1, 0),
-                "right": (1, 0),
-            }
-            dx, dy = dxdy[direction]
-            if not self._is_walkable(px + dx, py + dy, game_map):
-                return False, "move leads into wall or off-map"
-            
-            occupied = self._occupied_positions(player_state, game_map)
-            if (px + dx, py + dy) in occupied:
-                return False, f"move leads into occupied cell"
 
         elif action_type == "attack_mob":
             mob_id = action.get("mob_id")
@@ -419,6 +425,12 @@ class AgentLoop:
             item = next((it for it in player_state.get("inventory", []) if it.get("id") == item_id), None)
             if not item:
                 return False, "item not in inventory"
+            
+        elif action_type == "skip_turn":
+            hp = player_state.get("hp", 0)
+            max_hp = player_state.get("max_hp", 0)
+            if self.stats.victory and hp == max_hp:
+                return False, "all enemies are defeated, move toward the exit"
 
         elif action_type in {"defend", "skip_turn", "end_turn"}:
             pass
@@ -568,10 +580,10 @@ class AgentLoop:
                 
                 mobs = game_map.get("mobs", [])
                 if not mobs:
-                    logger.info("All mobs defeated - VICTORY!")
+                    logger.info("All mobs defeated - the room is cleared!")
                     self.stats.victory = True
-                    self.stats.final_hp = player_state.get("hp", 0)
-                    break
+                else:
+                    self.stats.victory = False
 
                 llm_state = self._build_state(player_state, game_map)
                 tokens_used = 0
@@ -632,5 +644,12 @@ class AgentLoop:
         except Exception as e:
             logger.error(f"Unexpected error in game loop: {e}", exc_info=True)
             self.stats.errors += 1
+
+        logger.info(
+            f"Game ended: Victory={self.stats.victory}, "
+            f"Steps={self.stats.steps}, Tokens={self.stats.tokens_used}, "
+            f"Final HP={self.stats.final_hp}, Final Sin={self.stats.final_sin},"
+            f"Errors={self.stats.errors}"
+        )
 
         return self.stats

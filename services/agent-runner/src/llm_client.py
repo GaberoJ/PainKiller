@@ -1,11 +1,10 @@
 import random
 import logging
 import json
-import os
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Type
-from pydantic import BaseModel
-from game_action import GameAction, MobAction
+from pydantic import BaseModel, ValidationError
+from game_action import GameAction, MobAction, get_mob_functions, get_player_functions
 
 logger = logging.getLogger(__name__)
 
@@ -74,10 +73,10 @@ class OpenAIProvider(LLMProvider):
         response_model: Type[BaseModel] = GameAction,
     ):
         super().__init__(response_model=response_model)
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
-        self.model = model or os.getenv("LLM_MODEL", "gpt-3.5-turbo")
+        self.api_key = api_key
+        self.model = model
         self.name = f"OpenAI ({self.model})"
-        self.base_url = base_url or os.getenv("OPENAI_API_BASE")
+        self.base_url = base_url
 
         if not self.api_key:
             raise ValueError("OPENAI_API_KEY not set")
@@ -118,6 +117,98 @@ class OpenAIProvider(LLMProvider):
             raise
 
 
+class GigaChatProvider(LLMProvider):
+    """
+    GigaChat provider
+    """
+
+    def __init__(
+        self,
+        credentials: str = None,
+        model: str = "GigaChat-2-Max",
+        response_model: Type[BaseModel] = GameAction,
+    ):
+        super().__init__(response_model=response_model)
+        self.credentials = credentials
+        self.model = model
+        self.name = f"GigaChat ({self.model})"
+
+        if not self.credentials:
+            raise ValueError("GIGACHAT_CREDENTIALS not set")
+
+        try:
+            from gigachat import GigaChat
+
+            self.client = GigaChat(
+                credentials=self.credentials,
+                scope="GIGACHAT_API_PERS",
+                model=self.model,
+                verify_ssl_certs=False,
+            )
+        except ImportError:
+            raise ImportError("gigachat package required for GigaChat provider")
+
+    def call(self, state: Dict[str, Any], max_tokens: int = 500) -> dict:
+        """
+        Call GigaChat API with compact structured state and validate output.
+        """
+        try:
+            from gigachat.models import Chat, Messages
+            from gigachat.models.chat import ChatFunctionCall
+
+            if self.response_model is MobAction:
+                functions = get_mob_functions()
+            else:
+                functions = get_player_functions()
+
+            messages = [
+                Messages(role="system", content=self.system_prompt),
+                Messages(role="user", content=json.dumps(state, ensure_ascii=False)),
+            ]
+
+            for attempt in range(2):
+                response = self.client.chat(
+                    Chat(
+                        model=self.model,
+                        messages=messages,
+                        functions=functions,
+                        function_call=ChatFunctionCall(name="game_action"),
+                        temperature=0.1,
+                        max_tokens=max_tokens,
+                    )
+                )
+
+                message = response.choices[0].message
+                args = message.function_call.arguments
+
+                try:
+                    validated = self.response_model.model_validate(args)
+
+                    logger.debug(f"GigaChat validated: {validated}")
+
+                    return validated.model_dump(exclude_none=True)
+
+                except ValidationError as e:
+                    if attempt == 1:
+                        raise
+
+                    logger.warning(f"Validation failed, retrying with error feedback: {e}")
+
+                    messages = [
+                            Messages(role="assistant", content="", function_call=message.function_call),
+                            Messages(role="user", content=(
+                                    "Your previous game_action was INVALID.\n"
+                                    f"Validation error: {e}\n"
+                                    "Return game_action again."
+                                    " All required arguments must be present."
+                                )),
+                        ]
+
+        except Exception as e:
+            logger.error(f"GigaChat error: {e}")
+            raise
+
+
 class FakeLLM(LLMProvider):
     """Fake LLM for unit tests (no real API calls)"""
 
@@ -154,6 +245,13 @@ def get_llm_provider(provider_name: str, **kwargs) -> LLMProvider:
             api_key=kwargs.get("openai_api_key"),
             base_url=kwargs.get("openai_api_base"),
             model=kwargs.get("llm_model"),
+            response_model=response_model,
+        )
+    
+    elif provider_name == "gigachat":
+        return GigaChatProvider(
+            credentials=kwargs.get("gigachat_credentials"),
+            model=kwargs.get("llm_model", "GigaChat-2-Max"),
             response_model=response_model,
         )
     

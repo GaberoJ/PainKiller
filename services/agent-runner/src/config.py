@@ -12,16 +12,13 @@ class AgentConfig:
     llm_model: str = None
     openai_api_key: str = None
     openai_api_base: str = None
-    yandex_api_key: str = None
-    yandex_folder_id: str = None
+    gigachat_credentials: str = None
     
     max_steps: int = None
     max_tokens: int = None
     
     retry_attempts: int = None
     retry_backoff: float = None
-    
-    log_level: str = None
     
     def __post_init__(self):
         """Initialize with environment variables"""
@@ -39,12 +36,9 @@ class AgentConfig:
 
         if self.openai_api_base is None:
             self.openai_api_base = os.getenv("OPENAI_API_BASE", "")
-        
-        if self.yandex_api_key is None:
-            self.yandex_api_key = os.getenv("YANDEX_API_KEY", "")
 
-        if self.yandex_folder_id is None:
-            self.yandex_folder_id = os.getenv("YANDEX_FOLDER_ID", "")
+        if self.gigachat_credentials is None:
+            self.gigachat_credentials = os.getenv("GIGACHAT_CREDENTIALS", "")
         
         if self.max_steps is None:
             self.max_steps = int(os.getenv("MAX_STEPS", "200"))
@@ -58,20 +52,17 @@ class AgentConfig:
         if self.retry_backoff is None:
             self.retry_backoff = float(os.getenv("RETRY_BACKOFF", "1.0"))
         
-        if self.log_level is None:
-            self.log_level = os.getenv("LOG_LEVEL", "INFO")
-        
     
     def validate(self):
         """Validate configuration"""
-        if self.llm_provider not in ["dummy", "openai", "yandex"]:
+        if self.llm_provider not in ["dummy", "openai", "gigachat"]:
             raise ValueError(f"Unknown LLM provider: {self.llm_provider}")
         
         if self.llm_provider == "openai" and not self.openai_api_key and not self.openai_api_base:
             raise ValueError("OPENAI_API_KEY or OPENAI_API_BASE not set for openai provider")
         
-        if self.llm_provider == "yandex" and not self.yandex_api_key and not self.yandex_folder_id:
-            raise ValueError("YANDEX_API_KEY or YANDEX_FOLDER_ID not set for yandex provider")
+        if self.llm_provider == "gigachat" and not self.openai_api_key and not self.openai_api_base:
+            raise ValueError("GIGACHAT_CREDENTIALS not set for gigachat provider")
         
         if self.max_steps <= 0:
             raise ValueError(f"max_steps must be > 0, got {self.max_steps}")

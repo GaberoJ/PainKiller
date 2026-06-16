@@ -236,7 +236,7 @@ class FakeLLM(LLMProvider):
 
         return {"action": "skip_turn"}
 
-def get_llm_provider(provider_name: str, **kwargs) -> LLMProvider:
+def get_llm_provider(provider_name: str = "dummy", **kwargs) -> LLMProvider:
     """Get LLM provider by name"""
 
     is_mob = kwargs.get("is_mob")

@@ -12,13 +12,22 @@ logger = logging.getLogger(__name__)
 class LLMProvider(ABC):
     """Abstract base class for LLM providers"""
     def __init__(self, response_model: Type[BaseModel] = GameAction):
-        self.system_prompt = (
-            "You are an autonomous game-playing AI."
-            "You receive structured game state information."
-            "Return exactly one action matching the provided schema."
-            "Never output explanations, reasoning, markdown, or extra text."
-        )
         self.response_model = response_model
+        player_prompt = (
+            "You are a tactical roguelike player.\n"
+            "Goal order: survive > defeat enemies > use strong skills effectively > preserve resources.\n"
+        )
+        mob_prompt = (
+            "You are a tactical roguelike mob.\n"
+            "Goal order: survive > attack the player > create tactical pressure > protect allies > move only when useful.\n"            
+        )
+        self.system_prompt = (
+            player_prompt if response_model == GameAction else mob_prompt,
+            "Always verify that the chosen action can actually be executed.\n"
+            "Never repeat a recently failed action if another reasonable action exists.\n"
+            "Do not oscillate between the same cells.\n"
+            "If a plan is not working, try a different approach.\n"
+        )
     
     @abstractmethod
     def call(self, state: Dict[str, Any], max_tokens: int = 500) -> dict:
@@ -227,7 +236,7 @@ class FakeLLM(LLMProvider):
 
         return {"action": "skip_turn"}
 
-def get_llm_provider(provider_name: str, **kwargs) -> LLMProvider:
+def get_llm_provider(provider_name: str = "dummy", **kwargs) -> LLMProvider:
     """Get LLM provider by name"""
 
     is_mob = kwargs.get("is_mob")

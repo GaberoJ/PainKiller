@@ -37,10 +37,13 @@ async def lifespan(app: FastAPI):
 
     await asyncio.sleep(2)
 
-    if os.getenv("DISABLE_PLAYER_AGENT", "false").lower() == "true":
-        logger.info("Player agent disabled — waiting for manual control...")
-        while True:
-            await asyncio.sleep(100)
+    disable_player = os.getenv("DISABLE_PLAYER_AGENT", "false").lower() == "true"
+    disable_mob = os.getenv("DISABLE_MOB_AGENT", "false").lower() == "true"
+
+    logger.info(
+        f"Player agent enabled={not disable_player}, "
+        f"Mob agent enabled={not disable_mob}"
+    )
 
     try:
         config = AgentConfig()
@@ -93,24 +96,30 @@ async def lifespan(app: FastAPI):
         logger.error(f"LLM provider error: {e}")
         raise
 
-    agent_loop = AgentLoop(
-        mcp_client=mcp_client,
-        llm_client=llm_client,
-        max_steps=config.max_steps,
-        max_tokens=config.max_tokens,
-        retry_attempts=config.retry_attempts,
-        retry_backoff=config.retry_backoff,
-    )
+    if not disable_player:
+        agent_loop = AgentLoop(
+            mcp_client=mcp_client,
+            llm_client=llm_client,
+            max_steps=config.max_steps,
+            max_tokens=config.max_tokens,
+            retry_attempts=config.retry_attempts,
+            retry_backoff=config.retry_backoff,
+        )
 
-    mob_loop = MobLoop(
-        mcp_client=mcp_client,
-        llm_client=mob_llm_client,
-        retry_attempts=config.retry_attempts,
-        retry_backoff=config.retry_backoff,
-    )
+        agent_task = asyncio.create_task(agent_loop.run(), name="agent-loop")
+        logger.info("Player AgentLoop started")
 
-    agent_task = asyncio.create_task(agent_loop.run(), name="agent-loop")
-    logger.info("AgentLoop started in background")
+    if not disable_mob:
+        mob_loop = MobLoop(
+            mcp_client=mcp_client,
+            llm_client=mob_llm_client,
+            retry_attempts=config.retry_attempts,
+            retry_backoff=config.retry_backoff,
+        )
+
+        logger.info("Mob agent enabled")
+    else:
+        mob_loop = None
 
     try:
         yield
@@ -130,6 +139,9 @@ app = FastAPI(lifespan=lifespan)
 
 @app.post("/mob-decide")
 async def mob_decide(payload: dict):
+    if mob_loop is None:
+        return {"action": "attack"}
+    
     try:
         return await mob_loop.run(payload)
     except Exception as e:

@@ -144,14 +144,53 @@ try:
                     skills = self.state.get("player", {}).get("skills", [])
                     skill = next((s for s in skills if s.get("id") == skill_id), None)
                     if skill:
-                        pattern = skill.get("aoe_pattern", "single")
-                        map_data = self.state.get("map", {})
-                        width = map_data.get("width", GRID_WIDTH)
-                        height = map_data.get("height", GRID_HEIGHT)
-                        positions = self.get_affected_positions((target_x, target_y), pattern, width, height)
-                        # Добавляем эффект на ВСЕ клетки области (даже если там нет мобов)
-                        for x, y in positions:
-                            self.add_effect(x, y)
+                        # Специальная обработка для "Божественного рывка" (id=105)
+                        if skill_id == 105:
+                            # Начальная позиция игрока (до действия)
+                            pos = self.state.get("player", {}).get("position")
+                            if isinstance(pos, dict):
+                                px, py = pos.get("x"), pos.get("y")
+                            else:
+                                px, py = pos
+                            # Фактическая конечная позиция из результата действия
+                            new_pos = result.get("new_position")
+                            if not new_pos:
+                                # fallback: используем target (если вдруг не пришло)
+                                tx, ty = target_x, target_y
+                            else:
+                                if isinstance(new_pos, dict):
+                                    tx, ty = new_pos.get("x"), new_pos.get("y")
+                                else:
+                                    tx, ty = new_pos
+                            # Определяем направление
+                            dx = 0
+                            dy = 0
+                            if tx > px:
+                                dx = 1
+                            elif tx < px:
+                                dx = -1
+                            elif ty > py:
+                                dy = 1
+                            elif ty < py:
+                                dy = -1
+                            # Если направление не определено (не должно случиться), выходим
+                            if dx == 0 and dy == 0:
+                                return
+                            # Рисуем эффекты от (px+dx, py+dy) до (tx, ty) включительно
+                            steps = max(abs(tx - px), abs(ty - py))
+                            for i in range(1, steps):
+                                x = px + dx * i
+                                y = py + dy * i
+                                self.add_effect(x, y)
+                        else:
+                            # Остальные скиллы используют стандартный паттерн
+                            pattern = skill.get("aoe_pattern", "single")
+                            map_data = self.state.get("map", {})
+                            width = map_data.get("width", GRID_WIDTH)
+                            height = map_data.get("height", GRID_HEIGHT)
+                            positions = self.get_affected_positions((target_x, target_y), pattern, width, height)
+                            for x, y in positions:
+                                self.add_effect(x, y)
 
         def animate_mob_actions(self, actions):
             with self.animation_lock:

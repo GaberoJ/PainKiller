@@ -165,6 +165,9 @@ class AgentLoop:
             for dx in range(-1, 2):
                 for dy in range(-1, 2):
                     positions.append((cx + dx, cy + dy))
+        elif pattern == "line_4":
+            for dx in range(-2, 3):
+                positions.append((cx + dx, cy))
         return [(x, y) for x, y in positions if 0 <= x < width and 0 <= y < height]
     
     def _has_line_of_sight(self, pos: dict, to_x: int, to_y: int, game_map: dict) -> bool:

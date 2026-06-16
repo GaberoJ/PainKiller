@@ -8,7 +8,7 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
 
     width = 13
     height = 13
-    middle = height // 2 + 1
+    middle = height // 2
 
     walls = [[False for _ in range(width)] for _ in range(height)]
 
@@ -31,7 +31,7 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
         #walls[5][width - 1] = False
         walls[middle][width - 1] = False
         # doors.append(Door(id=1, name="right_door", position=(width - 1, 5), is_open=False))
-        doors.append(Door(id=2, name="left_door", position=(width - 1, middle), is_open=False))
+        doors.append(Door(id=2, name="right_door", position=(width - 1, middle), is_open=False))
 
     elif room_id == 2:
         # walls[5][0] = False
@@ -71,7 +71,7 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
         else:
             boss = Mob(
                 id=1,
-                type="pain_anchor",
+                type="harvester",
                 hp=60 + difficulty * 20,
                 max_hp=60 + difficulty * 20,
                 position=(width - 3, middle),
@@ -88,7 +88,7 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
             max_hp=50,
             position=(middle, middle),
             attack_damage=0,
-            ap=0,       # <-- Добавляем сюда
+            ap=0,
             max_ap=0
         )
         mobs.append(statue)

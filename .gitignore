@@ -168,6 +168,7 @@ venv.bak/
 
 # mkdocs documentation
 /site
+services/game-service/src/ui/assets/dump/
 
 # mypy
 .mypy_cache/

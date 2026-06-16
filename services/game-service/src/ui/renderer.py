@@ -96,10 +96,15 @@ class Renderer:
         width = map_data.get("width", GRID_WIDTH)
         height = map_data.get("height", GRID_HEIGHT)
         walls = map_data.get("walls", [[False] * width for _ in range(height)])
+        doors = map_data.get("doors", [])
 
         # Спрайты для текущего уровня
         floor_sprite = self.assets.get_sprite(f"floor{self.game_ui.current_level}")
         wall_sprite = self.assets.get_sprite(f"wall{self.game_ui.current_level}")
+
+        # Спрайты дверей
+        door_closed_sprite = self.assets.get_sprite("door_closed")
+        door_open_sprite = self.assets.get_sprite("door_open")
 
         for y in range(height):
             for x in range(width):
@@ -116,7 +121,27 @@ class Renderer:
                         self.screen.blit(scaled, rect.topleft)
                     else:
                         pygame.draw.rect(self.screen, COLORS["floor"], rect)
-                # pygame.draw.rect(self.screen, COLORS["grid"], rect, 1)
+
+        # Отрисовка дверей поверх всего (но под игроком и врагами)
+        for door in doors:
+            pos = door.get("position")
+            if pos:
+                x = pos.get("x", 0)
+                y = pos.get("y", 0)
+                rect = pygame.Rect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE)
+                is_open = door.get("is_open", False)
+                if is_open:
+                    sprite = door_open_sprite
+                else:
+                    sprite = door_closed_sprite
+                if sprite:
+                    scaled = pygame.transform.smoothscale(sprite, (CELL_SIZE, CELL_SIZE))
+                    self.screen.blit(scaled, rect.topleft)
+                else:
+                    # fallback: цветной прямоугольник
+                    color = (0, 200, 0) if is_open else (200, 100, 0)
+                    pygame.draw.rect(self.screen, color, rect)
+                    pygame.draw.rect(self.screen, (255, 255, 255), rect, 2)
 
     def draw_player(self, player_data: dict):
         pos = player_data.get("position")

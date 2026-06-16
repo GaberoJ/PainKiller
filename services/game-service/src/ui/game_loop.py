@@ -75,8 +75,8 @@ try:
                             self.pending_state = None
                         else:
                             self.state = r.json()
-                            if "level" in self.state:
-                                self.current_level = self.state.get("level", 1)
+                            if "current_level" in self.state:
+                                self.current_level = self.state.get("current_level", 1)
                             if "player" in self.state:
                                 self.player_souls = self.state["player"].get("souls", self.player_souls)
             except Exception as e:
@@ -104,7 +104,7 @@ try:
                         if mob is None:
                             continue
 
-                        steps = 8
+                        steps = 4
                         for step in range(steps + 1):
                             for event in pygame.event.get():
                                 if event.type == pygame.QUIT:
@@ -115,7 +115,7 @@ try:
                             ry = from_pos["y"] + (to_pos["y"] - from_pos["y"]) * t
                             mob["render_pos"] = (rx, ry)
                             self.renderer.render(temp_state, self.ui_state)
-                            pygame.time.wait(40)
+                            pygame.time.wait(15)
 
                         if "render_pos" in mob:
                             del mob["render_pos"]

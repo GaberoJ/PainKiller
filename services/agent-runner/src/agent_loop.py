@@ -347,6 +347,13 @@ class AgentLoop:
             return False
 
         walls = game_map.get("walls", [])
+        doors = game_map.get("doors", [])
+        
+        for door in doors:
+            dx, dy = self._normalize_position(door.get("position", {}))
+            if dx == x and dy == y and door.get("is_open", False):
+                return True
+
         return not bool(walls[y][x])
     
     def _adjacent(self, a: dict, b: dict) -> bool:

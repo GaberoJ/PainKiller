@@ -322,8 +322,10 @@ class GameState:
         if mob.type == "statue":
             if len(self.mobs) > 1:
                 return {"error": "The Statue is protected by the Boss! Defeat the Boss first."}
-        if not self.player.spend_ap(1):
-            return {"error": "No action points left. End your turn."}
+        if self.player.ap < 2:
+            return {"error": "Need 2 AP to attack!"}
+        if not self.player.spend_ap(2):
+            return {"error": "Not enough AP!"}
         base_damage = CombatSystem.calculate_base_damage()
         final_damage = CombatSystem.apply_damage_with_sin(base_damage, self.player.sin, is_dealing=True)
         actual_damage = mob.take_damage(final_damage)
@@ -353,8 +355,13 @@ class GameState:
             result["mob_killed"] = True
             result["message"] += f", {mob.type} died. Sin +1, Fury +1."
             if mob.type == "statue":
-                self.next_room()
-                result["message"] = "You shattered the Statue! Descending to the next level..."
+                if self.current_level == 3 and self.current_room == 3:
+                    self.victory = True
+                    self.game_over = True
+                    result["message"] = "You shattered the Statue! Victory!"
+                else:
+                    self.next_room()
+                    result["message"] = "You shattered the Statue! Descending to the next level..."
             else:
                 if len(self.mobs) == 1 and "statue" in [m.type for m in self.mobs.values()]:
                     result["message"] += " Boss defeated! The Statue's shield shattered. Destroy it to progress!"
@@ -386,11 +393,13 @@ class GameState:
             return {"message": f"You transitioned to Room {self.current_room} of Level {self.current_level}!"}
         if not self.map.is_walkable(nx, ny):
             return {"error": "blocked by wall or out of bounds"}
-        if not self.player.spend_ap(1):
-            return {"error": "No action points left. End your turn."}
         mob = self.get_mob_at(nx, ny)
         if mob:
             return self.attack_mob(mob.id)
+
+        if not self.player.spend_ap(1):
+            return {"error": "No action points left. End your turn."}
+
         self.player.position = (nx, ny)
         item = self.get_item_at(nx, ny)
         if item:
@@ -444,24 +453,30 @@ class GameState:
             return {"error": f"unknown item type: {item.type}"}
 
     def has_line_of_sight(self, from_x: int, from_y: int, to_x: int, to_y: int) -> bool:
-        """Проверяет, есть ли прямая видимость без стен"""
-        if from_x == to_x and from_y == to_y:
-            return True
-        dx = to_x - from_x
-        dy = to_y - from_y
-        step_x = 1 if dx > 0 else -1 if dx < 0 else 0
-        step_y = 1 if dy > 0 else -1 if dy < 0 else 0
-        steps = max(abs(dx), abs(dy))
-        x = from_x
-        y = from_y
-        for _ in range(steps):
-            x += step_x
-            y += step_y
-            if x == to_x and y == to_y:
-                return True
-            if not self.map.is_walkable(x, y):
+        """Проверяет прямую видимость между двумя точками (алгоритм Брезенхема)."""
+        x0, y0 = from_x, from_y
+        x1, y1 = to_x, to_y
+
+        dx = abs(x1 - x0)
+        dy = abs(y1 - y0)
+        sx = 1 if x0 < x1 else -1
+        sy = 1 if y0 < y1 else -1
+        err = dx - dy
+
+        while True:
+            if not self.map.is_walkable(x0, y0):
                 return False
-        return True
+
+            if x0 == x1 and y0 == y1:
+                return True
+
+            e2 = 2 * err
+            if e2 > -dy:
+                err -= dy
+                x0 += sx
+            if e2 < dx:
+                err += dx
+                y0 += sy
 
     def find_path_avoiding_player(self, start: Tuple[int, int], target: Tuple[int, int]) -> Optional[Tuple[int, int]]:
         """BFS поиск пути к цели, считая игрока препятствием"""
@@ -801,6 +816,19 @@ class GameState:
                 action_type = action.get("action") if "action" in action else action.get("type")
 
                 if action_type == "attack":
+                    if mob.type == "bone_archer":
+                        damage = CombatSystem.apply_damage_with_sin(mob.attack_damage, self.player.sin,
+                                                                    is_dealing=False)
+                        self.player.take_damage(damage)
+                        actions.append({
+                            "mob_id": mob.id,
+                            "action": "attack",
+                            "damage": damage,
+                            "player_hp": self.player.hp
+                        })
+                        mob.ap -= 1
+                        continue
+
                     if mob.type == "chain_spirit_minion":
                         neighbors = [
                             (mob.position[0], mob.position[1] - 1),
@@ -1063,7 +1091,6 @@ class GameState:
             self.current_level += 1
             is_new_level = True
 
-        from state import Item
         new_item_id = len(self.player.inventory) + 1
         if is_new_level:
             self.player.max_hp += 20

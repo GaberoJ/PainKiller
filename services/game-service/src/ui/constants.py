@@ -109,7 +109,7 @@ PORTRAIT_FILENAME = "portrait.png"
 CHEST_FILENAME = "chest.png"
 
 # Параметры анимации эффектов (decal)
-EFFECT_DURATION = 300          # длительность эффекта в миллисекундах
-EFFECT_START_SCALE = 0.5       # начальный масштаб
+EFFECT_DURATION = 2000          # длительность эффекта в миллисекундах
+EFFECT_START_SCALE = 0.1       # начальный масштаб
 EFFECT_MAX_SCALE = 1.0         # максимальный масштаб
 DECAL_FILENAME = "decal.png"   # имя файла со спрайтом эффекта

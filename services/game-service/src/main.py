@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+import os
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fastapi import FastAPI, HTTPException
@@ -38,7 +39,8 @@ class ResetRequest(BaseModel):
 def get_state() -> GameState:
     global game_state
     if game_state is None:
-        game_state = reset_game_state()
+        seed = int(os.getenv("SEED", 42))
+        game_state = reset_game_state(seed=seed)
     return game_state
 
 
@@ -46,7 +48,8 @@ def get_state() -> GameState:
 async def lifespan(app: FastAPI):
     global game_state
     if game_state is None:
-        game_state = reset_game_state()
+        seed = int(os.getenv("SEED", 42))
+        game_state = reset_game_state(seed=seed)
     yield
 
 class AddSkillRequest(BaseModel):

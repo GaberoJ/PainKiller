@@ -1,13 +1,17 @@
+import os
 import time
 import threading
 import requests
 import pygame
+from dotenv import load_dotenv
 from renderer import Renderer
 from input_handler import InputHandler
 from constants import *
 from menu import Menu, SkillChoiceScreen, play_cutscene
 import traceback
 import random
+
+load_dotenv()
 
 try:
     class GameUI:
@@ -273,7 +277,8 @@ try:
         def start_new_game(self):
             """Полностью новая игра (сброс)"""
             try:
-                requests.post(f"{GAME_SERVICE_URL}/reset", json={"seed": 42})
+                seed = int(os.getenv("SEED", 42))
+                requests.post(f"{GAME_SERVICE_URL}/reset", json={"seed": seed})
                 self.load_initial_state()
                 self.shop_skills = self.get_shop_skills()
                 if not self.cutscene_played:
@@ -448,7 +453,8 @@ try:
                             self.menu.update_has_saved_game(False)
 
                         try:
-                            requests.post(f"{GAME_SERVICE_URL}/reset", json={"seed": 42})
+                            seed = int(os.getenv("SEED", 42))
+                            requests.post(f"{GAME_SERVICE_URL}/reset", json={"seed": seed})
                         except Exception:
                             pass
 

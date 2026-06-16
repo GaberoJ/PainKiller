@@ -1,9 +1,13 @@
 import random
 from typing import List, Tuple, Dict, Any
 from state import Map, Door, Mob, Item, Player, Skill, GameState
+import os
 
 
-def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tuple[Map, List[Mob], List[Item]]:
+def generate_room(seed: int = None, difficulty: int = 1, room_id: int = 1) -> Tuple[Map, List[Mob], List[Item]]:
+    if seed is None:
+        seed = int(os.getenv("SEED", 42))
+    print(f"GENERATE ROOM WITH SEED: {seed}")
     random.seed(seed)
 
     width = 13
@@ -106,7 +110,7 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
                         continue
                     occupied_positions.add((x, y))
                     m_type = random.choice(mob_types)
-                    
+                    ai_type = "llm" if m_type == "doubter" else "basic"
                     test_hp = (25 + difficulty * 5) - 10
                     test_hp = max(5, test_hp)
 
@@ -116,11 +120,27 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
                         hp=test_hp,
                         max_hp=test_hp,
                         position=(x, y),
-                        attack_damage=4 + difficulty * 2
+                        attack_damage=4 + difficulty * 2,
+                        ai_type = ai_type
                     ))
                     break
 
     items = []
+    for _ in range(100):
+        x = random.randint(1, width - 2)
+        y = random.randint(1, height - 2)
+        if not walls[y][x] and (x, y) not in occupied_positions:
+            item_type = random.choice(["health_potion", "sin_potion"])
+            if item_type == "health_potion":
+                value = 15 + difficulty * 5
+                name = "health_potion"
+            else:
+                value = 2 + difficulty
+                name = "sin_potion"
+            item_id = 1000 + room_id * 10 + random.randint(1, 1000)
+            item = Item(id=item_id, name=name, type=item_type, value=value, position=(x, y))
+            items.append(item)
+            break
 
     return game_map, mobs, items
 
@@ -184,8 +204,10 @@ def create_starting_player(map_width: int = 12, map_height: int = 12) -> Player:
     )
 
 
-def reset_game_state(seed: int = 42, difficulty: int = 1) -> GameState:
+def reset_game_state(seed: int = None, difficulty: int = 1) -> GameState:
     """Создаёт полностью новый GameState с заданным сидом."""
+    if seed is None:
+        seed = int(os.getenv("SEED", 42))
     game_map, mobs, items = generate_room(seed, difficulty, room_id=1)
 
     state = GameState(width=game_map.width, height=game_map.height)

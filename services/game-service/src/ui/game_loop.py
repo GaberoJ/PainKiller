@@ -178,12 +178,21 @@ try:
 
         def open_shop(self):
             mock_skills = [
-                {"id": 101, "name": "Круг покаяния",
-                "description": "Наносит 3 урона всем врагам в радиусе 2 клеток", "fury_cost": 3, "price": 50},
-                {"id": 102, "name": "Взрыв скверны",
-                "description": "Взрыв 3x3, 8 урона в центре, 4 по краям", "fury_cost": 3, "price": 70},
-                {"id": 103, "name": "Призыв цепного духа",
-                "description": "Призывает миньона с 3 HP, атака 4, живёт 3 хода", "fury_cost": 3, "price": 100},
+                # {"id": 101, "name": "Круг покаяния",
+                # "description": "Наносит 3 урона всем врагам в радиусе 2 клеток", "fury_cost": 3, "price": 50},
+                # {"id": 102, "name": "Взрыв скверны",
+                # "description": "Взрыв 3x3, 8 урона в центре, 4 по краям", "fury_cost": 3, "price": 70},
+                # {"id": 103, "name": "Кровавая жатва", "description": "6 урона по кресту, +3 HP за убитого",
+                #  "fury_cost": 4, "price": 80},
+                # {"id": 104, "name": "Искупление", "description": "Восстанавливает 12 HP и снижает Грех на 3",
+                #  "fury_cost": 3, "price": 60},
+                {"id": 105, "name": "Божественный рывок",
+                 "description": "Рывок на 4 клетки по горизонтали или вертикали, 6 урона на пути, +1 броня",
+                 "fury_cost": 2, "price": 70},
+                {"id": 106, "name": "Шёпот греха", "description": "2 урона, враг атакует союзника в следующий ход",
+                 "fury_cost": 2, "price": 60},
+                {"id": 108, "name": "Призыв цепного духа", "description": "Призывает миньона (3 HP, 4 атаки) на 3 хода",
+                 "fury_cost": 3, "price": 100},
             ]
             for skill in mock_skills:
                 skill["icon"] = self.renderer.assets.get_sprite(f"skill_{skill['id']}")
@@ -291,7 +300,34 @@ try:
                             self.input_handler.handle_event(event, self.ui_state, self.state)
                     self.refresh_state()
                     self.renderer.render(self.state, self.ui_state)
-                    # pygame.display.update()
+
+                    if self.state.get("game_over", False):
+                        if self.state.get("victory", False):
+                            self.ui_state["message"] = "ПОБЕДА! Вы прошли игру!"
+                        else:
+                            self.ui_state["message"] = "ВЫ УМЕРЛИ... Игра окончена."
+
+                        self.renderer.render(self.state, self.ui_state)
+                        pygame.display.flip()
+                        pygame.time.wait(5000)
+
+                        self.game_active = False
+                        self.show_menu = True
+                        self.has_saved_game = False
+                        if self.menu:
+                            self.menu.update_has_saved_game(False)
+
+                        try:
+                            requests.post(f"{GAME_SERVICE_URL}/reset", json={"seed": 42})
+                        except Exception:
+                            pass
+
+                        self.ui_state["message"] = "Connecting..."
+                        self.ui_state["selected_skill"] = None
+                        self.ui_state["action_log"] = []
+
+                        continue
+
                     self.renderer.clock.tick(FPS)
                 else:
                     self.show_menu = True

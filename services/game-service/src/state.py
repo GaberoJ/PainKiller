@@ -78,6 +78,8 @@ class Mob:
     ai_type: str = "basic"
     ap: int = 3
     max_ap: int = 3
+    confused: bool = False
+    lifetime: int = -1
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -206,6 +208,9 @@ class CombatSystem:
             for dx in range(-1, 2):
                 for dy in range(-1, 2):
                     positions.append((cx + dx, cy + dy))
+        elif pattern == "line_4":
+            for dx in range(-2, 3):
+                positions.append((cx + dx, cy))
         return [(x, y) for x, y in positions if 0 <= x < width and 0 <= y < height]
 
 
@@ -278,6 +283,16 @@ class GameState:
         if self.player:
             for skill in self.player.skills:
                 skill.decrease_cooldown()
+
+        to_remove = []
+        for mob_id, mob in self.mobs.items():
+            if mob.type == "chain_spirit_minion" and mob.lifetime > 0:
+                mob.lifetime -= 1
+                if mob.lifetime <= 0:
+                    to_remove.append(mob_id)
+
+        for mob_id in to_remove:
+            del self.mobs[mob_id]
 
     def check_game_end(self):
         if self.player.hp <= 0:
@@ -425,13 +440,223 @@ class GameState:
                 return False
         return True
 
+    def find_path_avoiding_player(self, start: Tuple[int, int], target: Tuple[int, int]) -> Optional[Tuple[int, int]]:
+        """BFS поиск пути к цели, считая игрока препятствием"""
+        from collections import deque
+
+        if start == target:
+            return None
+
+        sx, sy = start
+        tx, ty = target
+
+        directions = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+        dir_names = ["up", "down", "left", "right"]
+
+        queue = deque([(sx, sy, [])])
+        visited = {(sx, sy)}
+
+        while queue:
+            x, y, path = queue.popleft()
+
+            for (dx, dy), dir_name in zip(directions, dir_names):
+                nx, ny = x + dx, y + dy
+
+                if (nx, ny) == (tx, ty):
+                    if path:
+                        first_step = path[0]
+                    else:
+                        first_step = (dx, dy)
+                    for (dx2, dy2), _ in zip(directions, dir_names):
+                        if (dx2, dy2) == first_step:
+                            return (dx2, dy2)
+                    return (dx, dy)
+
+                if not self.map.is_walkable(nx, ny):
+                    continue
+                if self.get_mob_at(nx, ny) is not None:
+                    continue
+                if (nx, ny) == self.player.position:
+                    continue
+
+                if (nx, ny) not in visited:
+                    visited.add((nx, ny))
+                    new_path = path + [(dx, dy)]
+                    queue.append((nx, ny, new_path))
+
+        return None
+
     def use_skill(self, skill_id: int, target_x: int, target_y: int) -> Dict[str, Any]:
         skill = next((s for s in self.player.skills if s.id == skill_id), None)
         if not skill:
             return {"error": "skill not found"}
         if skill.current_cooldown > 0:
             return {"error": f"skill on cooldown ({skill.current_cooldown} turns left)"}
+
         px, py = self.player.position
+
+
+        if skill.id == 104:
+            if not self.player.spend_ap(1):
+                return {"error": "No action points left. End your turn."}
+            if not self.player.spend_fury(skill.fury_cost):
+                return {"error": f"not enough fury (need {skill.fury_cost})"}
+
+            heal = min(12, self.player.max_hp - self.player.hp)
+            self.player.hp += heal
+            self.player.reduce_sin(3)
+            skill.current_cooldown = skill.cooldown
+            return {
+                "skill_id": skill_id,
+                "heal": heal,
+                "sin_reduced": 3,
+                "new_hp": self.player.hp,
+                "new_sin": self.player.sin,
+                "message": f"Used {skill.name}. Restored {heal} HP, Sin reduced by 3."
+            }
+
+        if skill.id == 106:
+            mob = self.get_mob_at(target_x, target_y)
+            if not mob:
+                return {"error": "No mob at target"}
+
+            distance = abs(px - target_x) + abs(py - target_y)
+            if distance > skill.range:
+                return {"error": f"Target too far! Distance: {distance}, max range: {skill.range}"}
+
+            if not self.has_line_of_sight(px, py, target_x, target_y):
+                return {"error": "No line of sight to target!"}
+
+            if target_x < 0 or target_x >= self.width or target_y < 0 or target_y >= self.height:
+                return {"error": "target coordinates out of bounds"}
+
+            if not self.player.spend_ap(1):
+                return {"error": "No action points left. End your turn."}
+            if not self.player.spend_fury(skill.fury_cost):
+                return {"error": f"not enough fury (need {skill.fury_cost})"}
+
+            final_damage = CombatSystem.apply_damage_with_sin(skill.damage, self.player.sin, is_dealing=True)
+            actual = mob.take_damage(final_damage)
+            mob.confused = True
+
+            skill.current_cooldown = skill.cooldown
+            return {
+                "skill_id": skill_id,
+                "damage": actual,
+                "mob_hp": mob.hp,
+                "confused": True,
+                "message": f"Used {skill.name}. Dealt {actual} damage to {mob.type}. It will attack its ally next turn."
+            }
+
+        if skill.id == 105:
+            if target_x != px and target_y != py:
+                return {
+                    "error": "Dash can only be horizontal or vertical. Click on a cell in the same row or same column."}
+
+            if target_y == py:
+                if target_x > px:
+                    dx = 1
+                else:
+                    dx = -1
+                dy = 0
+            else:
+                if target_y > py:
+                    dy = 1
+                else:
+                    dy = -1
+                dx = 0
+
+            if not self.player.spend_ap(1):
+                return {"error": "No action points left. End your turn."}
+            if not self.player.spend_fury(skill.fury_cost):
+                return {"error": f"not enough fury (need {skill.fury_cost})"}
+
+            affected_mobs = []
+            last_empty_cell = (px, py)
+            max_dash = 4
+
+            for i in range(1, max_dash + 1):
+                nx = px + dx * i
+                ny = py + dy * i
+
+                if nx < 0 or nx >= self.width or ny < 0 or ny >= self.height:
+                    break
+
+                if not self.map.is_walkable(nx, ny):
+                    break
+
+                mob = self.get_mob_at(nx, ny)
+                if mob:
+                    final_damage = CombatSystem.apply_damage_with_sin(skill.damage, self.player.sin, is_dealing=True)
+                    actual = mob.take_damage(final_damage)
+                    affected_mobs.append({"mob_id": mob.id, "damage": actual, "mob_hp": mob.hp})
+                    if mob.hp <= 0:
+                        self.remove_mob(mob.id)
+                        self.player.add_sin(1)
+                        self.player.add_fury(1)
+                        self.player.souls += 20
+                else:
+                    last_empty_cell = (nx, ny)
+
+            if last_empty_cell != (px, py):
+                self.player.position = last_empty_cell
+
+            self.player.armor += 1
+
+            skill.current_cooldown = skill.cooldown
+            return {
+                "skill_id": skill_id,
+                "affected_mobs": affected_mobs,
+                "new_position": {"x": self.player.position[0], "y": self.player.position[1]},
+                "armor_gained": 1,
+                "fury_spent": skill.fury_cost,
+                "message": f"Used {skill.name}. Dealt damage to {len(affected_mobs)} enemies, moved to ({self.player.position[0]}, {self.player.position[1]}), +1 armor."
+            }
+
+        if skill.id == 108:
+            directions = [(0, 1), (0, -1), (1, 0), (-1, 0)]
+            summon_pos = None
+
+            for dx, dy in directions:
+                nx = px + dx
+                ny = py + dy
+                if 0 <= nx < self.width and 0 <= ny < self.height:
+                    if self.map.is_walkable(nx, ny) and not self.get_mob_at(nx, ny):
+                        summon_pos = (nx, ny)
+                        break
+
+            if not summon_pos:
+                return {"error": "No free adjacent cell to summon"}
+
+            if not self.player.spend_ap(1):
+                return {"error": "No action points left. End your turn."}
+            if not self.player.spend_fury(skill.fury_cost):
+                return {"error": f"not enough fury (need {skill.fury_cost})"}
+
+            new_id = max(self.mobs.keys(), default=0) + 1
+            minion = Mob(
+                id=new_id,
+                type="chain_spirit_minion",
+                hp=3,
+                max_hp=3,
+                position=summon_pos,
+                attack_damage=4,
+                armor=0,
+                ap=3,
+                max_ap=3,
+                lifetime=3
+            )
+            self.mobs[new_id] = minion
+
+            skill.current_cooldown = skill.cooldown
+            return {
+                "skill_id": skill_id,
+                "summoned": True,
+                "minion_id": new_id,
+                "position": {"x": summon_pos[0], "y": summon_pos[1]},
+                "message": f"Used {skill.name}. Summoned Chain Spirit at ({summon_pos[0]}, {summon_pos[1]})."
+            }
+
         distance = abs(px - target_x) + abs(py - target_y)
         if distance > skill.range:
             return {"error": f"Target too far! Distance: {distance}, max range: {skill.range}"}
@@ -442,6 +667,12 @@ class GameState:
         if target_x < 0 or target_x >= self.width or target_y < 0 or target_y >= self.height:
             return {"error": "target coordinates out of bounds"}
 
+        positions = CombatSystem.get_affected_positions((target_x, target_y), skill.aoe_pattern, self.width,
+                                                        self.height)
+        has_target = any(self.get_mob_at(x, y) for x, y in positions)
+        if not has_target:
+            return {"error": "No enemies in area of effect"}
+
         if not self.player.spend_ap(1):
             return {"error": "No action points left. End your turn."}
 
@@ -451,6 +682,7 @@ class GameState:
         positions = CombatSystem.get_affected_positions((target_x, target_y), skill.aoe_pattern, self.width,
                                                         self.height)
         affected_mobs = []
+        killed_count = 0
 
         for x, y in positions:
             mob = self.get_mob_at(x, y)
@@ -471,13 +703,23 @@ class GameState:
                     self.player.add_sin(1)
                     self.player.add_fury(1)
                     self.player.souls += 20
+                    killed_count += 1
+
         skill.current_cooldown = skill.cooldown
-        return {
+        result = {
             "skill_id": skill_id,
             "affected_mobs": affected_mobs,
             "fury_spent": skill.fury_cost,
             "message": f"Used {skill.name} on {len(affected_mobs)} enemies"
         }
+
+        if skill.id == 103 and killed_count > 0:
+            heal = killed_count * 3
+            self.player.hp = min(self.player.max_hp, self.player.hp + heal)
+            result["heal_from_kills"] = heal
+            result["message"] += f" Blood Harvest restores {heal} HP!"
+
+        return result
 
     def reset_armor(self):
         if self.player:
@@ -502,6 +744,32 @@ class GameState:
 
                 old_pos = mob.position
 
+                if mob.confused:
+                    closest_ally = None
+                    min_dist = 999
+                    for other in self.mobs.values():
+                        if other.id != mob.id:
+                            dist_to_other = abs(mob.position[0] - other.position[0]) + abs(
+                                mob.position[1] - other.position[1])
+                            if dist_to_other < min_dist:
+                                min_dist = dist_to_other
+                                closest_ally = other
+
+                    if closest_ally:
+                        damage = CombatSystem.apply_damage_with_sin(mob.attack_damage, self.player.sin,
+                                                                    is_dealing=False)
+                        closest_ally.take_damage(damage)
+                        actions.append({
+                            "mob_id": mob.id,
+                            "action": "attack_ally",
+                            "target_id": closest_ally.id,
+                            "damage": damage,
+                            "target_hp": closest_ally.hp
+                        })
+                        mob.confused = False
+                        mob.ap -= 1
+                        continue
+
                 if mob.ai_type == "basic":
                     action = basic_mob_action(mob, self.player, self)
                 else:
@@ -510,8 +778,68 @@ class GameState:
                 action_type = action.get("action") if "action" in action else action.get("type")
 
                 if action_type == "attack":
+                    if mob.type == "chain_spirit_minion":
+                        neighbors = [
+                            (mob.position[0], mob.position[1] - 1),
+                            (mob.position[0], mob.position[1] + 1),
+                            (mob.position[0] - 1, mob.position[1]),
+                            (mob.position[0] + 1, mob.position[1]),
+                        ]
+
+                        attacked = False
+                        for nx, ny in neighbors:
+                            for other in self.mobs.values():
+                                if other.type != "chain_spirit_minion" and other.id != mob.id:
+                                    if other.position == (nx, ny):
+                                        damage = CombatSystem.apply_damage_with_sin(mob.attack_damage, self.player.sin,
+                                                                                    is_dealing=False)
+                                        other.take_damage(damage)
+                                        actions.append({
+                                            "mob_id": mob.id,
+                                            "action": "attack_enemy",
+                                            "target_id": other.id,
+                                            "damage": damage,
+                                            "target_hp": other.hp
+                                        })
+                                        if other.hp <= 0:
+                                            self.remove_mob(other.id)
+                                        attacked = True
+                                        break
+                            if attacked:
+                                break
+
+                        if not attacked:
+                            closest_enemy = None
+                            min_dist = 999
+                            for other in self.mobs.values():
+                                if other.type != "chain_spirit_minion" and other.id != mob.id:
+                                    dist = abs(mob.position[0] - other.position[0]) + abs(
+                                        mob.position[1] - other.position[1])
+                                    if dist < min_dist:
+                                        min_dist = dist
+                                        closest_enemy = other
+
+                            if closest_enemy:
+                                step = self.find_path_avoiding_player(mob.position, closest_enemy.position)
+                                if step:
+                                    dx, dy = step
+                                    new_pos = (mob.position[0] + dx, mob.position[1] + dy)
+                                    if self.map.is_walkable(new_pos[0], new_pos[1]) and not self.get_mob_at(new_pos[0],
+                                                                                                            new_pos[1]):
+                                        actions.append({
+                                            "mob_id": mob.id,
+                                            "action": "move",
+                                            "from": {"x": mob.position[0], "y": mob.position[1]},
+                                            "to": {"x": new_pos[0], "y": new_pos[1]}
+                                        })
+                                        self.mobs[mob.id].position = new_pos
+
+                        mob.ap -= 1
+                        continue
+
                     if distance(mob.position, self.player.position) == 1:
-                        damage = CombatSystem.apply_damage_with_sin(mob.attack_damage, self.player.sin, is_dealing=False)
+                        damage = CombatSystem.apply_damage_with_sin(mob.attack_damage, self.player.sin,
+                                                                    is_dealing=False)
                         self.player.take_damage(damage)
                         actions.append({
                             "mob_id": mob.id,
@@ -525,7 +853,8 @@ class GameState:
                         if step:
                             dx, dy = step
                             new_pos = (mob.position[0] + dx, mob.position[1] + dy)
-                            if self.map.is_walkable(new_pos[0], new_pos[1]) and not self.get_mob_at(new_pos[0], new_pos[1]):
+                            if self.map.is_walkable(new_pos[0], new_pos[1]) and not self.get_mob_at(new_pos[0],
+                                                                                                    new_pos[1]):
                                 actions.append({
                                     "mob_id": mob.id,
                                     "action": "move",
@@ -569,7 +898,8 @@ class GameState:
                         new_y = old_pos[1] + dy
                         new_pos = (new_x, new_y)
 
-                        if self.map.is_walkable(new_x, new_y) and new_pos != old_pos and not self.get_mob_at(new_x, new_y):
+                        if self.map.is_walkable(new_x, new_y) and new_pos != old_pos and not self.get_mob_at(new_x,
+                                                                                                             new_y):
                             actions.append({
                                 "mob_id": mob.id,
                                 "action": "move",
@@ -644,7 +974,8 @@ class GameState:
                     target_id = action.get("target_mob_id")
                     if target_id and target_id in self.mobs and target_id != mob.id:
                         target_mob = self.mobs[target_id]
-                        damage = CombatSystem.apply_damage_with_sin(target_mob.attack_damage, self.player.sin, is_dealing=False)
+                        damage = CombatSystem.apply_damage_with_sin(target_mob.attack_damage, self.player.sin,
+                                                                    is_dealing=False)
                         self.player.take_damage(damage)
                         actions.append({
                             "mob_id": mob.id,
@@ -681,7 +1012,7 @@ class GameState:
                     mob.ap -= 1
 
         return {"actions": actions}
-    
+
     def check_door_transition(self, new_x: int, new_y: int) -> bool:
         door = next((d for d in self.map.doors if d.position == (new_x, new_y)), None)
         if door:

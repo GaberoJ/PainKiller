@@ -214,5 +214,55 @@ def get_skill_by_id(skill_id: int) -> Skill:
             aoe_pattern="3x3",
             range=4
         ),
+        103: Skill(
+            id=103,
+            name="Blood Harvest",
+            description="Deals 6 damage to all enemies in a cross shape (up, down, left, right) up to 3 cells away. Restores 3 HP for each enemy killed.",
+            fury_cost=4,
+            cooldown=3,
+            damage=6,
+            aoe_pattern="cross_3",
+            range=0
+        ),
+        104: Skill(
+            id=104,
+            name="Atonement",
+            description="Restores 12 HP and reduces Sin by 3. No target needed. Use when low on health or high on Sin.",
+            fury_cost=3,
+            cooldown=2,
+            damage=0,
+            aoe_pattern="self",
+            range=0
+        ),
+        105: Skill(
+            id=105,
+            name="Divine Dash",
+            description="Dash 4 cells horizontally or vertically, dealing 6 damage to all enemies in the path. Cannot pass through walls or stop on enemy cells. Gain +1 armor.",
+            fury_cost=2,
+            cooldown=1,
+            damage=6,
+            aoe_pattern="line_4",
+            range=4
+        ),
+        106: Skill(
+            id=106,
+            name="Whisper of Sin",
+            description="Deals 2 damage to a visible enemy and forces it to attack its nearest ally on its next turn.",
+            fury_cost=2,
+            cooldown=2,
+            damage=2,
+            aoe_pattern="single",
+            range=999
+        ),
+        108: Skill(
+            id=108,
+            name="Summon Chain Spirit",
+            description="Summons a Chain Spirit minion (3 HP, 4 attack) on an adjacent empty cell. The minion fights for you for 3 turns.",
+            fury_cost=3,
+            cooldown=4,
+            damage=0,
+            aoe_pattern="single",
+            range=1
+        ),
     }
     return skills.get(skill_id)

@@ -67,6 +67,16 @@ def add_skill(req: AddSkillRequest):
         price = 50
     elif req.skill_id == 102:
         price = 70
+    elif req.skill_id == 103:
+        price = 80
+    elif req.skill_id == 104:
+        price = 60
+    elif req.skill_id == 106:
+        price = 60
+    elif req.skill_id == 105:
+        price = 70
+    elif req.skill_id == 108:
+        price = 100
 
     if state.player.souls < price:
         raise HTTPException(status_code=400, detail=f"Not enough souls. Need {price}, have {state.player.souls}")

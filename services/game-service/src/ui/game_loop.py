@@ -7,6 +7,7 @@ from input_handler import InputHandler
 from constants import *
 from menu import Menu, SkillChoiceScreen, play_cutscene
 import traceback
+import random
 
 try:
     class GameUI:
@@ -22,6 +23,7 @@ try:
             self.animation_lock = threading.Lock()
             self.pending_state = None
             self.current_level = 1
+            self.shop_skills = []
 
             # Menu and game state flags
             self.show_menu = True
@@ -173,7 +175,7 @@ try:
                         if mob is None:
                             continue
 
-                        steps = 4
+                        steps = 2
                         for step in range(steps + 1):
                             for event in pygame.event.get():
                                 if event.type == pygame.QUIT:
@@ -184,7 +186,7 @@ try:
                             ry = from_pos["y"] + (to_pos["y"] - from_pos["y"]) * t
                             mob["render_pos"] = (rx, ry)
                             self.renderer.render(temp_state, self.ui_state)
-                            pygame.time.wait(15)
+                            pygame.time.wait(5)
 
                         if "render_pos" in mob:
                             del mob["render_pos"]
@@ -226,6 +228,7 @@ try:
             try:
                 requests.post(f"{GAME_SERVICE_URL}/reset", json={"seed": 42})
                 self.load_initial_state()
+                self.shop_skills = self.get_shop_skills()
                 if not self.cutscene_played:
                     self.cutscene_played = True
                     # play_cutscene(self.renderer.screen, "services/game-service/src/ui/assets/cutscene.mp4")
@@ -245,16 +248,17 @@ try:
             self.show_menu = False
             self.skill_choice_screen = None
 
-        def open_shop(self):
-            mock_skills = [
-                # {"id": 101, "name": "Круг покаяния",
-                # "description": "Наносит 3 урона всем врагам в радиусе 2 клеток", "fury_cost": 3, "price": 50},
-                # {"id": 102, "name": "Взрыв скверны",
-                # "description": "Взрыв 3x3, 8 урона в центре, 4 по краям", "fury_cost": 3, "price": 70},
-                # {"id": 103, "name": "Кровавая жатва", "description": "6 урона по кресту, +3 HP за убитого",
-                #  "fury_cost": 4, "price": 80},
-                # {"id": 104, "name": "Искупление", "description": "Восстанавливает 12 HP и снижает Грех на 3",
-                #  "fury_cost": 3, "price": 60},
+        def get_shop_skills(self):
+            """Возвращает 3 случайных скилла для магазина"""
+            all_skills = [
+                {"id": 101, "name": "Круг покаяния",
+                 "description": "Наносит 3 урона всем врагам в радиусе 2 клеток", "fury_cost": 3, "price": 50},
+                {"id": 102, "name": "Взрыв скверны",
+                 "description": "Взрыв 3x3, 8 урона в центре, 4 по краям", "fury_cost": 3, "price": 70},
+                {"id": 103, "name": "Кровавая жатва", "description": "6 урона по кресту, +3 HP за убитого",
+                 "fury_cost": 4, "price": 80},
+                {"id": 104, "name": "Искупление", "description": "Восстанавливает 12 HP и снижает Грех на 3",
+                 "fury_cost": 3, "price": 60},
                 {"id": 105, "name": "Божественный рывок",
                  "description": "Рывок на 4 клетки по горизонтали или вертикали, 6 урона на пути, +1 броня",
                  "fury_cost": 2, "price": 70},
@@ -263,11 +267,21 @@ try:
                 {"id": 108, "name": "Призыв цепного духа", "description": "Призывает миньона (3 HP, 4 атаки) на 3 хода",
                  "fury_cost": 3, "price": 100},
             ]
-            for skill in mock_skills:
+
+            shuffled = random.sample(all_skills, min(3, len(all_skills)))
+
+            for skill in shuffled:
                 skill["icon"] = self.renderer.assets.get_sprite(f"skill_{skill['id']}")
+
+            return shuffled
+
+        def open_shop(self):
+            if not self.shop_skills:
+                self.shop_skills = self.get_shop_skills()
+
             self.skill_choice_screen = SkillChoiceScreen(
                 self.renderer.screen,
-                mock_skills,
+                self.shop_skills,
                 "Магазин скиллов",
                 is_shop=True,
                 player_souls=self.player_souls,

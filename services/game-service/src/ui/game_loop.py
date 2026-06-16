@@ -7,6 +7,7 @@ from input_handler import InputHandler
 from constants import *
 from menu import Menu, SkillChoiceScreen, play_cutscene
 import traceback
+import random
 
 try:
     class GameUI:
@@ -22,6 +23,7 @@ try:
             self.animation_lock = threading.Lock()
             self.pending_state = None
             self.current_level = 1
+            self.shop_skills = []
 
             # Menu and game state flags
             self.show_menu = True
@@ -31,6 +33,8 @@ try:
             self.skill_choice_screen = None
             self.game_active = False
             self.has_saved_game = False   # был ли запущен хоть раз забег (для текста кнопки)
+            
+            self.effects = []
 
         def load_initial_state(self):
             try:
@@ -75,12 +79,79 @@ try:
                             self.pending_state = None
                         else:
                             self.state = r.json()
-                            if "level" in self.state:
-                                self.current_level = self.state.get("level", 1)
+                            if "current_level" in self.state:
+                                self.current_level = self.state.get("current_level", 1)
                             if "player" in self.state:
                                 self.player_souls = self.state["player"].get("souls", self.player_souls)
             except Exception as e:
                 self.ui_state["message"] = f"State refresh failed: {e}"
+                
+        def add_effect(self, x: int, y: int):
+            """Добавляет визуальный эффект в указанную клетку"""
+            self.effects.append({
+                "x": x,
+                "y": y,
+                "start_time": pygame.time.get_ticks(),
+                "duration": EFFECT_DURATION
+            })
+            
+        def get_affected_positions(self, center, pattern, width, height):
+            cx, cy = center
+            positions = []
+            if pattern == "single":
+                positions.append((cx, cy))
+            elif pattern == "line_3":
+                for dx in [-1, 0, 1]:
+                    positions.append((cx + dx, cy))
+            elif pattern == "circle_2":
+                for dx in range(-2, 3):
+                    for dy in range(-2, 3):
+                        if abs(dx) + abs(dy) <= 2:
+                            positions.append((cx + dx, cy + dy))
+            elif pattern == "cross_3":
+                for d in range(-3, 4):
+                    positions.append((cx + d, cy))
+                    positions.append((cx, cy + d))
+            elif pattern == "3x3":
+                for dx in range(-1, 2):
+                    for dy in range(-1, 2):
+                        positions.append((cx + dx, cy + dy))
+            elif pattern == "line_4":
+                for dx in range(-2, 3):
+                    positions.append((cx + dx, cy))
+            return [(x, y) for x, y in positions if 0 <= x < width and 0 <= y < height]
+        
+        def create_effects_for_action(self, endpoint: str, payload: dict, result: dict):
+            """Создаёт эффекты для действия без изменения состояния бэкенда"""
+            if endpoint == "attack":
+                mob_id = payload.get("mob_id")
+                if mob_id is not None:
+                    for mob in self.state.get("mobs", []):
+                        if mob.get("id") == mob_id:
+                            pos = mob.get("position")
+                            if isinstance(pos, dict):
+                                x, y = pos.get("x"), pos.get("y")
+                            else:
+                                x, y = pos
+                            self.add_effect(x, y)
+                            break
+
+            elif endpoint == "action/use_skill":
+                skill_id = payload.get("skill_id")
+                target_x = payload.get("target_x")
+                target_y = payload.get("target_y")
+                if skill_id is not None and target_x is not None and target_y is not None:
+                    skills = self.state.get("player", {}).get("skills", [])
+                    skill = next((s for s in skills if s.get("id") == skill_id), None)
+                    if skill:
+                        pattern = skill.get("aoe_pattern", "single")
+                        map_data = self.state.get("map", {})
+                        width = map_data.get("width", GRID_WIDTH)
+                        height = map_data.get("height", GRID_HEIGHT)
+                        positions = self.get_affected_positions((target_x, target_y), pattern, width, height)
+                        # Добавляем эффект на ВСЕ клетки области (даже если там нет мобов)
+                        for x, y in positions:
+                            self.add_effect(x, y)
 
         def animate_mob_actions(self, actions):
             with self.animation_lock:
@@ -104,7 +175,7 @@ try:
                         if mob is None:
                             continue
 
-                        steps = 8
+                        steps = 2
                         for step in range(steps + 1):
                             for event in pygame.event.get():
                                 if event.type == pygame.QUIT:
@@ -115,7 +186,7 @@ try:
                             ry = from_pos["y"] + (to_pos["y"] - from_pos["y"]) * t
                             mob["render_pos"] = (rx, ry)
                             self.renderer.render(temp_state, self.ui_state)
-                            pygame.time.wait(40)
+                            pygame.time.wait(5)
 
                         if "render_pos" in mob:
                             del mob["render_pos"]
@@ -126,6 +197,14 @@ try:
                     elif act.get("action") == "attack":
                         if not self.running:
                             return
+                        # Добавляем эффект на клетку игрока
+                        player_pos = temp_state.get('player', {}).get('position')
+                        if player_pos:
+                            if isinstance(player_pos, dict):
+                                px, py = player_pos.get('x'), player_pos.get('y')
+                            else:
+                                px, py = player_pos
+                            self.add_effect(px, py)
                         self.ui_state.setdefault("action_log", []).append(
                             f"Enemy {act.get('mob_id')} attacked player for {act.get('damage')} damage")
                         if 'player_hp' in act:
@@ -157,6 +236,7 @@ try:
             try:
                 requests.post(f"{GAME_SERVICE_URL}/reset", json={"seed": 42})
                 self.load_initial_state()
+                self.shop_skills = self.get_shop_skills()
                 if not self.cutscene_played:
                     self.cutscene_played = True
                     # play_cutscene(self.renderer.screen, "services/game-service/src/ui/assets/cutscene.mp4")
@@ -176,20 +256,40 @@ try:
             self.show_menu = False
             self.skill_choice_screen = None
 
-        def open_shop(self):
-            mock_skills = [
+        def get_shop_skills(self):
+            """Возвращает 3 случайных скилла для магазина"""
+            all_skills = [
                 {"id": 101, "name": "Круг покаяния",
-                "description": "Наносит 3 урона всем врагам в радиусе 2 клеток", "fury_cost": 3, "price": 50},
+                 "description": "Наносит 3 урона всем врагам в радиусе 2 клеток", "fury_cost": 3, "price": 50},
                 {"id": 102, "name": "Взрыв скверны",
-                "description": "Взрыв 3x3, 8 урона в центре, 4 по краям", "fury_cost": 3, "price": 70},
-                {"id": 103, "name": "Призыв цепного духа",
-                "description": "Призывает миньона с 3 HP, атака 4, живёт 3 хода", "fury_cost": 3, "price": 100},
+                 "description": "Взрыв 3x3, 8 урона в центре, 4 по краям", "fury_cost": 3, "price": 70},
+                {"id": 103, "name": "Кровавая жатва", "description": "6 урона по кресту, +3 HP за убитого",
+                 "fury_cost": 4, "price": 80},
+                {"id": 104, "name": "Искупление", "description": "Восстанавливает 12 HP и снижает Грех на 3",
+                 "fury_cost": 3, "price": 60},
+                {"id": 105, "name": "Божественный рывок",
+                 "description": "Рывок на 4 клетки по горизонтали или вертикали, 6 урона на пути, +1 броня",
+                 "fury_cost": 2, "price": 70},
+                {"id": 106, "name": "Шёпот греха", "description": "2 урона, враг атакует союзника в следующий ход",
+                 "fury_cost": 2, "price": 60},
+                {"id": 108, "name": "Призыв цепного духа", "description": "Призывает миньона (3 HP, 4 атаки) на 3 хода",
+                 "fury_cost": 3, "price": 100},
             ]
-            for skill in mock_skills:
+
+            shuffled = random.sample(all_skills, min(3, len(all_skills)))
+
+            for skill in shuffled:
                 skill["icon"] = self.renderer.assets.get_sprite(f"skill_{skill['id']}")
+
+            return shuffled
+
+        def open_shop(self):
+            if not self.shop_skills:
+                self.shop_skills = self.get_shop_skills()
+
             self.skill_choice_screen = SkillChoiceScreen(
                 self.renderer.screen,
-                mock_skills,
+                self.shop_skills,
                 "Магазин скиллов",
                 is_shop=True,
                 player_souls=self.player_souls,
@@ -291,7 +391,34 @@ try:
                             self.input_handler.handle_event(event, self.ui_state, self.state)
                     self.refresh_state()
                     self.renderer.render(self.state, self.ui_state)
-                    # pygame.display.update()
+
+                    if self.state.get("game_over", False):
+                        if self.state.get("victory", False):
+                            self.ui_state["message"] = "ПОБЕДА! Вы прошли игру!"
+                        else:
+                            self.ui_state["message"] = "ВЫ УМЕРЛИ... Игра окончена."
+
+                        self.renderer.render(self.state, self.ui_state)
+                        pygame.display.flip()
+                        pygame.time.wait(5000)
+
+                        self.game_active = False
+                        self.show_menu = True
+                        self.has_saved_game = False
+                        if self.menu:
+                            self.menu.update_has_saved_game(False)
+
+                        try:
+                            requests.post(f"{GAME_SERVICE_URL}/reset", json={"seed": 42})
+                        except Exception:
+                            pass
+
+                        self.ui_state["message"] = "Connecting..."
+                        self.ui_state["selected_skill"] = None
+                        self.ui_state["action_log"] = []
+
+                        continue
+
                     self.renderer.clock.tick(FPS)
                 else:
                     self.show_menu = True

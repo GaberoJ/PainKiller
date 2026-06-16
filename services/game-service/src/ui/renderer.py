@@ -83,6 +83,8 @@ class Renderer:
         player = state.get("player", {}) or {}
         if player:
             self.draw_player(player)
+        
+        self.draw_effects(self.game_ui.effects)
 
         self.draw_side_panel(player, ui_state)
 
@@ -96,10 +98,15 @@ class Renderer:
         width = map_data.get("width", GRID_WIDTH)
         height = map_data.get("height", GRID_HEIGHT)
         walls = map_data.get("walls", [[False] * width for _ in range(height)])
+        doors = map_data.get("doors", [])
 
         # Спрайты для текущего уровня
         floor_sprite = self.assets.get_sprite(f"floor{self.game_ui.current_level}")
         wall_sprite = self.assets.get_sprite(f"wall{self.game_ui.current_level}")
+
+        # Спрайты дверей
+        door_closed_sprite = self.assets.get_sprite("door_closed")
+        door_open_sprite = self.assets.get_sprite("door_open")
 
         for y in range(height):
             for x in range(width):
@@ -116,7 +123,27 @@ class Renderer:
                         self.screen.blit(scaled, rect.topleft)
                     else:
                         pygame.draw.rect(self.screen, COLORS["floor"], rect)
-                # pygame.draw.rect(self.screen, COLORS["grid"], rect, 1)
+
+        # Отрисовка дверей поверх всего (но под игроком и врагами)
+        for door in doors:
+            pos = door.get("position")
+            if pos:
+                x = pos.get("x", 0)
+                y = pos.get("y", 0)
+                rect = pygame.Rect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE)
+                is_open = door.get("is_open", False)
+                if is_open:
+                    sprite = door_open_sprite
+                else:
+                    sprite = door_closed_sprite
+                if sprite:
+                    scaled = pygame.transform.smoothscale(sprite, (CELL_SIZE, CELL_SIZE))
+                    self.screen.blit(scaled, rect.topleft)
+                else:
+                    # fallback: цветной прямоугольник
+                    color = (0, 200, 0) if is_open else (200, 100, 0)
+                    pygame.draw.rect(self.screen, color, rect)
+                    pygame.draw.rect(self.screen, (255, 255, 255), rect, 2)
 
     def draw_player(self, player_data: dict):
         pos = player_data.get("position")
@@ -135,6 +162,32 @@ class Renderer:
         else:
             pygame.draw.rect(self.screen, COLORS["player"], cell_rect)
             pygame.draw.rect(self.screen, (60, 180, 120), cell_rect, 3)
+            
+    def draw_effects(self, effects):
+        """Рисует активные эффекты (decal) с пульсацией"""
+        now = pygame.time.get_ticks()
+        sprite = self.assets.get_sprite("decal")  # загружаем decal.png
+        if not sprite:
+            return
+        for effect in effects[:]:
+            elapsed = now - effect["start_time"]
+            if elapsed > effect["duration"]:
+                effects.remove(effect)
+                continue
+            progress = elapsed / effect["duration"]  # 0..1
+            # Масштаб: 0.5 -> 1.0 -> 0.5
+            if progress < 0.3:
+                scale = EFFECT_START_SCALE + (EFFECT_MAX_SCALE - EFFECT_START_SCALE) * (progress / 0.3)
+            elif progress < 0.7:
+                scale = EFFECT_MAX_SCALE
+            else:
+                scale = EFFECT_MAX_SCALE - (EFFECT_MAX_SCALE - EFFECT_START_SCALE) * ((progress - 0.7) / 0.3)
+            x = effect["x"] * CELL_SIZE + CELL_SIZE // 2
+            y = effect["y"] * CELL_SIZE + CELL_SIZE // 2
+            size = int(CELL_SIZE * scale)
+            scaled = pygame.transform.smoothscale(sprite, (size, size))
+            rect = scaled.get_rect(center=(x, y))
+            self.screen.blit(scaled, rect)
 
     def draw_mobs(self, mobs_data: list):
         for mob in mobs_data:

@@ -6,8 +6,9 @@ from state import Map, Door, Mob, Item, Player, Skill, GameState
 def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tuple[Map, List[Mob], List[Item]]:
     random.seed(seed)
 
-    width = 12
-    height = 12
+    width = 13
+    height = 13
+    middle = height // 2
 
     walls = [[False for _ in range(width)] for _ in range(height)]
 
@@ -26,21 +27,34 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
             walls[wy][wx] = True
 
     doors = []
-    walls[5][width - 1] = False
-    walls[6][width - 1] = False
-        
-    if room_id == 3:
-        doors.append(Door(id=1, name="left_teleport", position=(width - 1, 5), is_open=False))
-        doors.append(Door(id=2, name="right_teleport", position=(width - 1, 6), is_open=False))
-    else:
-        doors.append(Door(id=1, name="left_door", position=(width - 1, 5), is_open=False))
-        doors.append(Door(id=2, name="right_door", position=(width - 1, 6), is_open=False))
+    if room_id == 1:
+        #walls[5][width - 1] = False
+        walls[middle][width - 1] = False
+        # doors.append(Door(id=1, name="right_door", position=(width - 1, 5), is_open=False))
+        doors.append(Door(id=2, name="right_door", position=(width - 1, middle), is_open=False))
+
+    elif room_id == 2:
+        # walls[5][0] = False
+        walls[middle][0] = False
+        # doors.append(Door(id=3, name="left_door", position=(0, 5), is_open=False))
+        doors.append(Door(id=4, name="left_door", position=(0, middle), is_open=False))
+
+        # walls[5][width - 1] = False
+        walls[middle][width - 1] = False
+        # doors.append(Door(id=1, name="right_door", position=(width - 1, 5), is_open=False))
+        doors.append(Door(id=2, name="right_door", position=(width - 1, middle), is_open=False))
+
+    elif room_id == 3:
+        # walls[5][0] = False
+        walls[middle][0] = False
+        # doors.append(Door(id=3, name="left_door", position=(0, 5), is_open=False))
+        doors.append(Door(id=4, name="left_door", position=(0, middle), is_open=False))
 
     game_map = Map(width=width, height=height, walls=walls, doors=doors)
 
     mobs = []
     occupied_positions = set()
-    occupied_positions.add((width // 2, height // 2))
+    occupied_positions.add((middle, middle))
 
     if room_id == 3:
         if difficulty == 3:
@@ -49,7 +63,7 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
                 type="architect",
                 hp=150,
                 max_hp=150,
-                position=(width - 3, height // 2),
+                position=(width - 3, middle),
                 attack_damage=20,
                 ap=3,
                 max_ap=3
@@ -57,15 +71,28 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
         else:
             boss = Mob(
                 id=1,
-                type="pain_anchor",
+                type="harvester",
                 hp=60 + difficulty * 20,
                 max_hp=60 + difficulty * 20,
-                position=(width - 3, height // 2),
+                position=(width - 3, middle),
                 attack_damage=12 + difficulty * 2,
                 ap=2,
                 max_ap=2
             )
         mobs.append(boss)
+
+        statue = Mob(
+            id=99,
+            type="statue",
+            hp=50,
+            max_hp=50,
+            position=(middle, middle),
+            attack_damage=0,
+            ap=0,
+            max_ap=0
+        )
+        mobs.append(statue)
+
     else:
         mob_types = ["gnarl_hound", "chain_spirit", "bone_archer", "doubter"]
         num_mobs = 2 + difficulty
@@ -139,8 +166,8 @@ def create_starting_items() -> List[Item]:
 
 def create_starting_player(map_width: int = 12, map_height: int = 12) -> Player:
     """Создаёт начальное состояние игрока в центре карты с AP=3."""
-    center_x = map_width // 2
-    center_y = map_height // 2
+    center_x = map_width // 2 + 1
+    center_y = map_height // 2 + 1
     return Player(
         hp=100,
         max_hp=100,
@@ -213,6 +240,56 @@ def get_skill_by_id(skill_id: int) -> Skill:
             damage=8,
             aoe_pattern="3x3",
             range=4
+        ),
+        103: Skill(
+            id=103,
+            name="Blood Harvest",
+            description="Deals 6 damage to all enemies in a cross shape (up, down, left, right) up to 3 cells away. Restores 3 HP for each enemy killed.",
+            fury_cost=4,
+            cooldown=3,
+            damage=6,
+            aoe_pattern="cross_3",
+            range=0
+        ),
+        104: Skill(
+            id=104,
+            name="Atonement",
+            description="Restores 12 HP and reduces Sin by 3. No target needed. Use when low on health or high on Sin.",
+            fury_cost=3,
+            cooldown=2,
+            damage=0,
+            aoe_pattern="self",
+            range=0
+        ),
+        105: Skill(
+            id=105,
+            name="Divine Dash",
+            description="Dash 4 cells horizontally or vertically, dealing 6 damage to all enemies in the path. Cannot pass through walls or stop on enemy cells. Gain +1 armor.",
+            fury_cost=2,
+            cooldown=1,
+            damage=6,
+            aoe_pattern="line_4",
+            range=4
+        ),
+        106: Skill(
+            id=106,
+            name="Whisper of Sin",
+            description="Deals 2 damage to a visible enemy and forces it to attack its nearest ally on its next turn.",
+            fury_cost=2,
+            cooldown=2,
+            damage=2,
+            aoe_pattern="single",
+            range=999
+        ),
+        108: Skill(
+            id=108,
+            name="Summon Chain Spirit",
+            description="Summons a Chain Spirit minion (3 HP, 4 attack) on an adjacent empty cell. The minion fights for you for 3 turns.",
+            fury_cost=3,
+            cooldown=4,
+            damage=0,
+            aoe_pattern="single",
+            range=1
         ),
     }
     return skills.get(skill_id)

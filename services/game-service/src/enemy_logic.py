@@ -124,9 +124,11 @@ def basic_mob_action(mob: Mob, player: Player, game_state: GameState) -> Dict[st
 
     # Костяной стрелок: стреляет с расстояния
     elif mob.type == "bone_archer":
-        if line_of_sight(mob_pos[0], mob_pos[1], player_pos[0], player_pos[1], game_state) and dist <= 4:
+        has_los = game_state.has_line_of_sight(mob_pos[0], mob_pos[1], player_pos[0], player_pos[1])
+        if has_los and dist <= 4:
             return {"type": "attack"}
         else:
+            print("BONE_ARCHER: MOVING to player")
             step = find_path_to_player(mob_pos, player_pos, game_state)
             if step:
                 dx, dy = step

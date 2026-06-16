@@ -197,6 +197,14 @@ try:
                     elif act.get("action") == "attack":
                         if not self.running:
                             return
+                        # Добавляем эффект на клетку игрока
+                        player_pos = temp_state.get('player', {}).get('position')
+                        if player_pos:
+                            if isinstance(player_pos, dict):
+                                px, py = player_pos.get('x'), player_pos.get('y')
+                            else:
+                                px, py = player_pos
+                            self.add_effect(px, py)
                         self.ui_state.setdefault("action_log", []).append(
                             f"Enemy {act.get('mob_id')} attacked player for {act.get('damage')} damage")
                         if 'player_hp' in act:

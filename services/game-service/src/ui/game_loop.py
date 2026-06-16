@@ -31,6 +31,8 @@ try:
             self.skill_choice_screen = None
             self.game_active = False
             self.has_saved_game = False   # был ли запущен хоть раз забег (для текста кнопки)
+            
+            self.effects = []
 
         def load_initial_state(self):
             try:
@@ -81,6 +83,73 @@ try:
                                 self.player_souls = self.state["player"].get("souls", self.player_souls)
             except Exception as e:
                 self.ui_state["message"] = f"State refresh failed: {e}"
+                
+        def add_effect(self, x: int, y: int):
+            """Добавляет визуальный эффект в указанную клетку"""
+            self.effects.append({
+                "x": x,
+                "y": y,
+                "start_time": pygame.time.get_ticks(),
+                "duration": EFFECT_DURATION
+            })
+            
+        def get_affected_positions(self, center, pattern, width, height):
+            cx, cy = center
+            positions = []
+            if pattern == "single":
+                positions.append((cx, cy))
+            elif pattern == "line_3":
+                for dx in [-1, 0, 1]:
+                    positions.append((cx + dx, cy))
+            elif pattern == "circle_2":
+                for dx in range(-2, 3):
+                    for dy in range(-2, 3):
+                        if abs(dx) + abs(dy) <= 2:
+                            positions.append((cx + dx, cy + dy))
+            elif pattern == "cross_3":
+                for d in range(-3, 4):
+                    positions.append((cx + d, cy))
+                    positions.append((cx, cy + d))
+            elif pattern == "3x3":
+                for dx in range(-1, 2):
+                    for dy in range(-1, 2):
+                        positions.append((cx + dx, cy + dy))
+            elif pattern == "line_4":
+                for dx in range(-2, 3):
+                    positions.append((cx + dx, cy))
+            return [(x, y) for x, y in positions if 0 <= x < width and 0 <= y < height]
+        
+        def create_effects_for_action(self, endpoint: str, payload: dict, result: dict):
+            """Создаёт эффекты для действия без изменения состояния бэкенда"""
+            if endpoint == "attack":
+                mob_id = payload.get("mob_id")
+                if mob_id is not None:
+                    for mob in self.state.get("mobs", []):
+                        if mob.get("id") == mob_id:
+                            pos = mob.get("position")
+                            if isinstance(pos, dict):
+                                x, y = pos.get("x"), pos.get("y")
+                            else:
+                                x, y = pos
+                            self.add_effect(x, y)
+                            break
+
+            elif endpoint == "action/use_skill":
+                skill_id = payload.get("skill_id")
+                target_x = payload.get("target_x")
+                target_y = payload.get("target_y")
+                if skill_id is not None and target_x is not None and target_y is not None:
+                    skills = self.state.get("player", {}).get("skills", [])
+                    skill = next((s for s in skills if s.get("id") == skill_id), None)
+                    if skill:
+                        pattern = skill.get("aoe_pattern", "single")
+                        map_data = self.state.get("map", {})
+                        width = map_data.get("width", GRID_WIDTH)
+                        height = map_data.get("height", GRID_HEIGHT)
+                        positions = self.get_affected_positions((target_x, target_y), pattern, width, height)
+                        # Добавляем эффект на ВСЕ клетки области (даже если там нет мобов)
+                        for x, y in positions:
+                            self.add_effect(x, y)
 
         def animate_mob_actions(self, actions):
             with self.animation_lock:

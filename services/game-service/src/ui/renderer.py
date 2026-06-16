@@ -83,6 +83,8 @@ class Renderer:
         player = state.get("player", {}) or {}
         if player:
             self.draw_player(player)
+        
+        self.draw_effects(self.game_ui.effects)
 
         self.draw_side_panel(player, ui_state)
 
@@ -160,6 +162,32 @@ class Renderer:
         else:
             pygame.draw.rect(self.screen, COLORS["player"], cell_rect)
             pygame.draw.rect(self.screen, (60, 180, 120), cell_rect, 3)
+            
+    def draw_effects(self, effects):
+        """Рисует активные эффекты (decal) с пульсацией"""
+        now = pygame.time.get_ticks()
+        sprite = self.assets.get_sprite("decal")  # загружаем decal.png
+        if not sprite:
+            return
+        for effect in effects[:]:
+            elapsed = now - effect["start_time"]
+            if elapsed > effect["duration"]:
+                effects.remove(effect)
+                continue
+            progress = elapsed / effect["duration"]  # 0..1
+            # Масштаб: 0.5 -> 1.0 -> 0.5
+            if progress < 0.3:
+                scale = EFFECT_START_SCALE + (EFFECT_MAX_SCALE - EFFECT_START_SCALE) * (progress / 0.3)
+            elif progress < 0.7:
+                scale = EFFECT_MAX_SCALE
+            else:
+                scale = EFFECT_MAX_SCALE - (EFFECT_MAX_SCALE - EFFECT_START_SCALE) * ((progress - 0.7) / 0.3)
+            x = effect["x"] * CELL_SIZE + CELL_SIZE // 2
+            y = effect["y"] * CELL_SIZE + CELL_SIZE // 2
+            size = int(CELL_SIZE * scale)
+            scaled = pygame.transform.smoothscale(sprite, (size, size))
+            rect = scaled.get_rect(center=(x, y))
+            self.screen.blit(scaled, rect)
 
     def draw_mobs(self, mobs_data: list):
         for mob in mobs_data:

@@ -170,7 +170,15 @@ class Map:
     doors: List[Door] = field(default_factory=list)
 
     def is_walkable(self, x: int, y: int) -> bool:
-        return 0 <= x < self.width and 0 <= y < self.height and not self.walls[y][x]
+        if not (0 <= x < self.width and 0 <= y < self.height and not self.walls[y][x]):
+            return False
+            
+        if hasattr(self, 'doors') and self.doors:
+            for door in self.doors:
+                if door.position == (x, y) and not door.is_open:
+                    return False
+                    
+        return True
 
 
 class CombatSystem:
@@ -341,6 +349,17 @@ class GameState:
             self.player.souls += 20
             result["mob_killed"] = True
             result["message"] += f", {mob.type} died. Sin +1, Fury +1."
+            if len(self.mobs) == 0:
+                if self.current_room == 3:
+                    print("[SYSTEM] Boss defeated! Immediate transition to the next level.")
+                    self.next_room()
+                    result["message"] += " Boss defeated! Level cleared. Transitioning to the next level instantly."
+                else:
+                    if self.map and hasattr(self.map, 'doors'):
+                        for d in self.map.doors:
+                            if d.name == "right_door":
+                                d.is_open = True
+                    result["message"] += " Room cleared! The gates ahead are now open."
         else:
             result["mob_killed"] = False
         return result
@@ -360,7 +379,7 @@ class GameState:
         nx = self.player.position[0] + dx
         ny = self.player.position[1] + dy
         if self.check_door_transition(nx, ny):
-            return {"message": f"Вы перешли в Комнату {self.current_room} Уровня {self.current_level}!"}
+            return {"message": f"You transitioned to Room {self.current_room} of Level {self.current_level}!"}
         if not self.map.is_walkable(nx, ny):
             return {"error": "blocked by wall or out of bounds"}
         if not self.player.spend_ap(1):
@@ -1016,10 +1035,14 @@ class GameState:
     def check_door_transition(self, new_x: int, new_y: int) -> bool:
         door = next((d for d in self.map.doors if d.position == (new_x, new_y)), None)
         if door:
+            if door.name == "left_door":
+                return False                
             if len(self.mobs) > 0:
                 return False
             for d in self.map.doors:
-                d.is_open = True
+                if d.name == "right_door":
+                    d.is_open = True
+                    
             self.next_room()
             return True
             

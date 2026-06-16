@@ -26,15 +26,28 @@ def generate_room(seed: int = 42, difficulty: int = 1, room_id: int = 1) -> Tupl
             walls[wy][wx] = True
 
     doors = []
-    walls[5][width - 1] = False
-    walls[6][width - 1] = False
-        
-    if room_id == 3:
-        doors.append(Door(id=1, name="left_teleport", position=(width - 1, 5), is_open=False))
-        doors.append(Door(id=2, name="right_teleport", position=(width - 1, 6), is_open=False))
-    else:
-        doors.append(Door(id=1, name="left_door", position=(width - 1, 5), is_open=False))
+    if room_id == 1:
+        walls[5][width - 1] = False
+        walls[6][width - 1] = False
+        doors.append(Door(id=1, name="right_door", position=(width - 1, 5), is_open=False))
         doors.append(Door(id=2, name="right_door", position=(width - 1, 6), is_open=False))
+
+    elif room_id == 2:
+        walls[5][0] = False
+        walls[6][0] = False
+        doors.append(Door(id=3, name="left_door", position=(0, 5), is_open=False))
+        doors.append(Door(id=4, name="left_door", position=(0, 6), is_open=False))
+
+        walls[5][width - 1] = False
+        walls[6][width - 1] = False
+        doors.append(Door(id=1, name="right_door", position=(width - 1, 5), is_open=False))
+        doors.append(Door(id=2, name="right_door", position=(width - 1, 6), is_open=False))
+
+    elif room_id == 3:
+        walls[5][0] = False
+        walls[6][0] = False
+        doors.append(Door(id=3, name="left_door", position=(0, 5), is_open=False))
+        doors.append(Door(id=4, name="left_door", position=(0, 6), is_open=False))
 
     game_map = Map(width=width, height=height, walls=walls, doors=doors)
 

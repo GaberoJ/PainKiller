@@ -49,7 +49,7 @@ def llm_mob_action(mob: Mob, player: Player, game_state: GameState) -> Dict[str,
         response = requests.post(
             f"{AGENT_RUNNER_URL}/mob-decide",
             json=payload,
-            timeout=5.0
+            timeout=10.0
         )
         response.raise_for_status()
         action = response.json()

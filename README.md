@@ -18,7 +18,7 @@ C4Context
     Container(agent_runner, "Agent Runner", "FastAPI + LLM Client", "AgentLoop, LLM-мобы, логирование")
   }
 
-  System_Ext(llm_providers, "LLM Провайдеры", "OpenAI, GigaChat, Dummy")
+  System_Ext(llm_providers, "LLM Провайдеры", "OpenAI, GigaChat")
 
   Rel(user, ui, "Играет руками", "Клавиатура/Мышь")
   Rel(ui, game_service, "HTTP REST API", "move, attack, use_skill, end_turn, get_state")

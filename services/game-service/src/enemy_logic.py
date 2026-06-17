@@ -128,7 +128,6 @@ def basic_mob_action(mob: Mob, player: Player, game_state: GameState) -> Dict[st
         if has_los and dist <= 4:
             return {"type": "attack"}
         else:
-            print("BONE_ARCHER: MOVING to player")
             step = find_path_to_player(mob_pos, player_pos, game_state)
             if step:
                 dx, dy = step

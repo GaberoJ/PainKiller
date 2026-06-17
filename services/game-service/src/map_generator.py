@@ -119,7 +119,7 @@ def generate_room(seed: int = None, difficulty: int = 1, room_id: int = 1) -> Tu
                         hp=test_hp,
                         max_hp=test_hp,
                         position=(x, y),
-                        attack_damage=4 + difficulty * 2,
+                        attack_damage=4 + difficulty,
                         ai_type = ai_type
                     ))
                     break
@@ -161,12 +161,12 @@ def create_starting_skills() -> List[Skill]:
         Skill(
             id=2,
             name="Chain of Pain",
-            description="Attack all enemies in a horizontal line",
+            description="Attack all enemies in a cross shape (up, down, left, right) up to 3 cells away",
             fury_cost=2,
             cooldown=1,
             damage=6,
-            aoe_pattern="line_3",
-            range=2
+            aoe_pattern="cross_3",
+            range=0
         )
     ]
 
@@ -236,12 +236,12 @@ def get_skill_by_id(skill_id: int) -> Skill:
         2: Skill(
             id=2,
             name="Chain of Pain",
-            description="Attack all enemies in a horizontal line",
+            description="Attack all enemies in a cross shape (up, down, left, right) up to 3 cells away",
             fury_cost=2,
             cooldown=1,
             damage=6,
-            aoe_pattern="line_3",
-            range=2
+            aoe_pattern="cross_3",
+            range=0
         ),
         101: Skill(
             id=101,

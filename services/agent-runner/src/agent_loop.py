@@ -100,20 +100,17 @@ class AgentLoop:
         skills = []
         for s in player_state.get("skills", []):
             best_target = self.utils._get_skill_targets(p_pos, s, mobs, game_map)
-            skills.append({
-                "id": s.get("id"),
-                "fury_cost": s.get("fury_cost"),
-                "ready": s.get("current_cooldown", 0) == 0,
-                "best_target": best_target if best_target else f"No valid targets",
-            })
+            if (s.get("current_cooldown", 0) == 0) and (player_state.get("fury", 0) >= s.get("fury_cost", 0)):
+                skills.append({
+                    "id": s.get("id"),
+                    "best_target": best_target if best_target else f"No valid targets",
+                })
 
         observation = {
             "player": {
                 "hp": player_state.get("hp", 0),
                 "max_hp": player_state.get("max_hp", 0),
                 "armor": player_state.get("armor", 0),
-                "fury": player_state.get("fury", 0),
-                "max_fury": player_state.get("max_fury", 0),
                 "sin": player_state.get("sin", 0),
                 "position": p_pos,
             },

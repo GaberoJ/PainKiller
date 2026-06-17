@@ -62,11 +62,17 @@ class AgentLoop:
         px, py = self.utils._normalize_position(p_pos)
 
         mobs = []
-        for mob in game_map.get("mobs", []):
+        map_mobs = game_map.get("mobs", [])
+        for mob in map_mobs:
             mpos = mob.get("position", {"x": 0, "y": 0})
             mx, my = self.utils._normalize_position(mpos)
+            
+            mob_id = mob.get("id")
+            if mob_id == 99 and len(map_mobs) > 1:
+                continue
+
             mobs.append({
-                "id": mob.get("id"),
+                "id": mob_id,
                 "position": mpos,
                 "hp": mob.get("hp"),
                 "armor": mob.get("armor"),
@@ -132,13 +138,15 @@ class AgentLoop:
             return {}
 
         p_pos = player_state.get("position", {"x": 0, "y": 0})
+        d_pos = right_door["position"]
 
         available_directions = self._get_available_directions(player_state, game_map)
 
         state = {
-            "exit_position": right_door["position"],
+            "exit_position": d_pos,
             "player_position": p_pos,
             "available_directions": available_directions,
+            "distance": self.utils.calculate_distance(p_pos, d_pos),
             "recent_fails": list(self.recent_fails),
         }
         logger.info(state)
@@ -362,6 +370,7 @@ class AgentLoop:
                     action = self._get_fallback(player_state)
 
                 valid, reason = self._validate_action(action, player_state, game_map)
+                self._update_memory(action, reason)
                 if not valid:
                     logger.warning(f"Invalid LLM action: {reason}")
                     repaired = self.utils._retry_with_error_context(llm_state, action, reason)

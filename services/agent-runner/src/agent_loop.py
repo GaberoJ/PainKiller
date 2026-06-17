@@ -62,11 +62,17 @@ class AgentLoop:
         px, py = self.utils._normalize_position(p_pos)
 
         mobs = []
-        for mob in game_map.get("mobs", []):
+        map_mobs = game_map.get("mobs", [])
+        for mob in map_mobs:
             mpos = mob.get("position", {"x": 0, "y": 0})
             mx, my = self.utils._normalize_position(mpos)
+            
+            mob_id = mob.get("id")
+            if mob_id == 99 and len(map_mobs) > 1:
+                continue
+
             mobs.append({
-                "id": mob.get("id"),
+                "id": mob_id,
                 "position": mpos,
                 "hp": mob.get("hp"),
                 "armor": mob.get("armor"),

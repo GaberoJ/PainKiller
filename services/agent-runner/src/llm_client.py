@@ -16,10 +16,30 @@ class LLMProvider(ABC):
         player_prompt = (
             "You are a tactical roguelike player.\n"
             "Goal order: survive > defeat enemies > use strong skills effectively > preserve resources.\n"
+            "After all enemies are defeated, immediately travel to the exit to enter the next level.\n"
+            "\n"
+            "Decision rules:\n"
+            "Evaluate ready skills before basic attacks and before movement.\n"
+            "If a READY skill can hit an enemy, kill an enemy, hit multiple enemies, or create a strong tactical advantage, "
+            "prefer use_skill over attack_mob and over move_player.\n"
+            "If no skill is clearly valuable, then prefer attack_mob when an enemy is adjacent.\n"
+            "Move if it improves position, closes distance, escapes danger, or enables a better future action.\n"
+            "Do not move if a strong skill can solve the turn without movement.\n"
+            "Use an item only when it has immediate tactical value.\n"
+            "Defend only if threatened and no better proactive action exists.\n"
+            "Skip turn only as a last resort.\n"
         )
         mob_prompt = (
-            "You are a tactical roguelike mob.\n"
-            "Goal order: survive > attack the player > create tactical pressure > protect allies > move only when useful.\n"            
+            "You are a tactical roguelike mob controlled by an LLM.\n"
+            "Goal order: survive > attack the player > create tactical pressure > protect allies > move only when useful.\n"
+            "\n"
+            "Decision rules:\n"
+            "Prefer attack when the player is adjacent.\n"
+            "Prefer empower when it creates a strong advantage for a nearby ally or self.\n"
+            "Prefer heal when survival is threatened or an important ally is injured.\n"
+            "Move only when attack is impossible or movement improves tactical position.\n"
+            "Do not move randomly.\n"
+            "If the player can already be attacked, do not move instead.\n"
         )
         self.system_prompt = (
             player_prompt if response_model == GameAction else mob_prompt,

@@ -7,7 +7,6 @@ import os
 def generate_room(seed: int = None, difficulty: int = 1, room_id: int = 1) -> Tuple[Map, List[Mob], List[Item]]:
     if seed is None:
         seed = int(os.getenv("SEED", 42))
-    print(f"GENERATE ROOM WITH SEED: {seed}")
     random.seed(seed)
 
     width = 13
@@ -315,3 +314,21 @@ def get_skill_by_id(skill_id: int) -> Skill:
         ),
     }
     return skills.get(skill_id)
+
+
+def get_random_boss_skills(count: int = 2, exclude_ids: list = None, exclude_shop_ids: list = None) -> List[Skill]:
+    if exclude_ids is None:
+        exclude_ids = []
+    if exclude_shop_ids is None:
+        exclude_shop_ids = []
+
+    boss_skill_ids = [101, 102, 103, 104, 105, 106, 108]
+    available_ids = [sid for sid in boss_skill_ids if sid not in exclude_ids and sid not in exclude_shop_ids]
+    random.shuffle(available_ids)
+    selected_ids = available_ids[:count]
+    skills = []
+    for sid in selected_ids:
+        skill = get_skill_by_id(sid)
+        if skill:
+            skills.append(skill)
+    return skills

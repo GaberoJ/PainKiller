@@ -156,6 +156,7 @@ class InputHandler:
             if r.status_code == 200:
                 data = r.json()
                 self.game_ui.create_effects_for_action(endpoint, payload, data)
+                self.game_ui.check_boss_defeat(data)
                 if endpoint == "end_turn":
                     mob_actions = data.get("mob_actions", [])
                     if mob_actions:

@@ -237,7 +237,7 @@ class GameState:
         self.current_room: int = 1
 
     def add_skill(self, skill: Skill):
-        """Добавляет скилл игроку (если есть свободный слот и скилл ещё не изучен)"""
+        """Добавляет скилл игроку. Если скиллов 4, заменяет самый старый (FIFO)."""
         for s in self.player.skills:
             if s.id == skill.id:
                 return False
@@ -245,7 +245,10 @@ class GameState:
         if len(self.player.skills) < 4:
             self.player.skills.append(skill)
             return True
-        return False
+
+        removed_skill = self.player.skills.pop(0)
+        self.player.skills.append(skill)
+        return True
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -360,7 +363,10 @@ class GameState:
                     self.game_over = True
                     result["message"] = "You shattered the Statue! Victory!"
                 else:
+                    level_before = self.current_level
                     self.next_room()
+                    result["boss_defeated"] = True
+                    result["current_level"] = level_before
                     result["message"] = "You shattered the Statue! Descending to the next level..."
             else:
                 if len(self.mobs) == 1 and "statue" in [m.type for m in self.mobs.values()]:

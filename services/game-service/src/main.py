@@ -80,15 +80,20 @@ def add_skill(req: AddSkillRequest):
         price = 70
     elif req.skill_id == 108:
         price = 100
+    else:
+        raise HTTPException(status_code=400, detail="Unknown skill ID")
 
     if state.player.souls < price:
-        raise HTTPException(status_code=400, detail=f"Not enough souls. Need {price}, have {state.player.souls}")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Not enough souls. Need {price}, have {state.player.souls}"
+        )
 
     if state.add_skill(skill):
         state.player.souls -= price
         return {"message": f"Skill {skill.name} added", "souls": state.player.souls}
     else:
-        raise HTTPException(status_code=400, detail="No free skill slots or skill already learned")
+        raise HTTPException(status_code=400, detail="Skill already learned")
 
 @app.get("/health")
 def health():

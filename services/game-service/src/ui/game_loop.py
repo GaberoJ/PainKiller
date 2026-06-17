@@ -154,7 +154,27 @@ try:
                     skills = self.state.get("player", {}).get("skills", [])
                     skill = next((s for s in skills if s.get("id") == skill_id), None)
                     if skill:
-                        # Специальная обработка для "Божественного рывка" (id=105)
+                        if skill_id == 2:
+                            pos = self.state.get("player", {}).get("position")
+                            if isinstance(pos, dict):
+                                px, py = pos.get("x"), pos.get("y")
+                            else:
+                                px, py = pos
+
+                            if target_x > px:
+                                for i in range(3):
+                                    self.add_effect(px + i, py)
+                            elif target_x < px:
+                                for i in range(3):
+                                    self.add_effect(px - i, py)
+                            elif target_y > py:
+                                for i in range(3):
+                                    self.add_effect(px, py + i)
+                            elif target_y < py:
+                                for i in range(3):
+                                    self.add_effect(px, py - i)
+                            return
+
                         if skill_id == 105:
                             # Начальная позиция игрока (до действия)
                             pos = self.state.get("player", {}).get("position")

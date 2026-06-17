@@ -125,21 +125,22 @@ def generate_room(seed: int = None, difficulty: int = 1, room_id: int = 1) -> Tu
                     break
 
     items = []
-    for _ in range(100):
-        x = random.randint(1, width - 2)
-        y = random.randint(1, height - 2)
-        if not walls[y][x] and (x, y) not in occupied_positions:
-            item_type = random.choice(["health_potion", "sin_potion"])
-            if item_type == "health_potion":
-                value = 15 + difficulty * 5
-                name = "health_potion"
-            else:
-                value = 2 + difficulty
-                name = "sin_potion"
-            item_id = 1000 + room_id * 10 + random.randint(1, 1000)
-            item = Item(id=item_id, name=name, type=item_type, value=value, position=(x, y))
-            items.append(item)
-            break
+    if room_id != 3:
+        for _ in range(100):
+            x = random.randint(1, width - 2)
+            y = random.randint(1, height - 2)
+            if not walls[y][x] and (x, y) not in occupied_positions:
+                item_type = random.choice(["health_potion", "sin_potion"])
+                if item_type == "health_potion":
+                    value = 15 + difficulty * 5
+                    name = "health_potion"
+                else:
+                    value = 2 + difficulty
+                    name = "sin_potion"
+                item_id = 1000 + room_id * 10 + random.randint(1, 1000)
+                item = Item(id=item_id, name=name, type=item_type, value=value, position=(x, y))
+                items.append(item)
+                break
 
     return game_map, mobs, items
 

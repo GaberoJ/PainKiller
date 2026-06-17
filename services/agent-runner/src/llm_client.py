@@ -16,7 +16,7 @@ class LLMProvider(ABC):
         player_prompt = (
             "You are a tactical roguelike player.\n"
             "Goal order: survive > defeat enemies > use strong skills effectively > preserve resources.\n"
-            "After all enemies are defeated, immediately travel to the exit to enter the next level.\n"
+            "After all enemies are defeated, collect remaining items and move toward the exit.\n"
             "\n"
             "Decision rules:\n"
             "Evaluate ready skills before basic attacks and before movement.\n"

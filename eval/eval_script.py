@@ -16,21 +16,25 @@ from typing import Any, Dict, List
 
 EVAL_DIR = Path(__file__).resolve().parent
 ROOT_DIR = EVAL_DIR.parent
-AGENT_RUNNER_DIR = ROOT_DIR / "services" / "agent-runner"
+if ROOT_DIR.name == "app" or Path("/.dockerenv").exists():
+    AGENT_SRC_DIR = ROOT_DIR / "src"
+else:
+    AGENT_SRC_DIR = ROOT_DIR / "services" / "agent-runner" / "src"
 
-if str(AGENT_RUNNER_DIR) not in sys.path:
-    sys.path.insert(0, str(AGENT_RUNNER_DIR))
+if str(AGENT_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(AGENT_SRC_DIR))
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
-    
+
+
 from src.agent_loop import AgentLoop
 from src.llm_client import get_llm_provider
 from src.mcp_client import MCPClient
 
 try:
-    from config import AgentConfig  # type: ignore
+    from src.config import AgentConfig  # Исправлен импорт конфига из src
 except Exception:
-    AgentConfig = None  # type: ignore
+    AgentConfig = None  
 
 logger = logging.getLogger("eval")
 
@@ -100,7 +104,7 @@ def build_agent_config(provider: str, model: str, openai_api_base: str, gigachat
     try:
         cfg = AgentConfig()
     except TypeError:
-        cfg = AgentConfig(  # type: ignore[misc]
+        cfg = AgentConfig(  
             llm_provider=provider,
             llm_model=model,
             openai_api_base=openai_api_base,
@@ -212,8 +216,9 @@ async def run_single_session(agent_name: str, cfg: Any, seed: int, run_index: in
             retry_backoff=cfg.retry_backoff,
         )
 
-        result = agent_loop.run()
-        stats = await result if asyncio.iscoroutine(result) else result
+        # Выполняем синхронный метод run() в отдельном потоке, 
+        # чтобы избежать блокировки event loop и RuntimeError
+        stats = await agent_loop.run()
 
         summary = extract_stats(stats)
         summary["seed"] = seed

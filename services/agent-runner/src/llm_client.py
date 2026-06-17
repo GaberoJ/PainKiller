@@ -42,11 +42,11 @@ class LLMProvider(ABC):
             "If the player can already be attacked, do not move instead.\n"
         )
         self.system_prompt = (
-            player_prompt if response_model == GameAction else mob_prompt,
-            "Always verify that the chosen action can actually be executed.\n"
-            "Never repeat a recently failed action if another reasonable action exists.\n"
-            "Do not oscillate between the same cells.\n"
-            "If a plan is not working, try a different approach.\n"
+            player_prompt if response_model == GameAction else mob_prompt
+            + "Always verify that the chosen action can actually be executed.\n"
+            + "Never repeat a recently failed action if another reasonable action exists.\n"
+            + "Do not oscillate between the same cells.\n"
+            + "If a plan is not working, try a different approach.\n"
         )
     
     @abstractmethod

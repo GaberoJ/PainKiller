@@ -38,6 +38,8 @@ services:
       - mcp-server
     volumes:
       - ./logs:/app/logs
+      - ./services/agent-runner:/app
+      - ./eval:/app/eval
 
 networks:
   app-network:

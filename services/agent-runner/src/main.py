@@ -8,11 +8,11 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 import uvicorn
 
-from config import AgentConfig
-from mcp_client import MCPClient
-from llm_client import get_llm_provider
-from agent_loop import AgentLoop
-from mob_loop import MobLoop
+from src.config import AgentConfig
+from src.mcp_client import MCPClient
+from src.llm_client import get_llm_provider
+from src.agent_loop import AgentLoop
+from src.mob_loop import MobLoop
 
 load_dotenv()
 

@@ -2,9 +2,9 @@ import logging
 from collections import deque
 from typing import Any, Dict, List, Tuple
 
-from game_action import MobAction
-from llm_client import LLMProvider
-from utils import Utils
+from src.game_action import MobAction
+from src.llm_client import LLMProvider
+from src.utils import Utils
 
 logger = logging.getLogger(__name__)
 

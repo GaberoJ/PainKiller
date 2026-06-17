@@ -4,7 +4,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Dict, Any
 
-from utils import Utils
+from src.utils import Utils
 
 logger = logging.getLogger(__name__)
 

@@ -128,17 +128,18 @@ class AgentLoop:
     
     def next_room(self, player_state: dict, game_map: dict) -> dict:
         doors = game_map["map"]["doors"]
-        exit_positions = [door["position"] for door in doors]
+        opened_door = next((d for d in doors if d.get("is_open") == True), None)
 
-        if (not doors[0]["is_open"]):
+        if not opened_door:
             self.stats.victory = True
+            return {}
 
         p_pos = player_state.get("position", {"x": 0, "y": 0})
 
         available_directions = self._get_available_directions(player_state, game_map)
 
         state = {
-            "exit_positions": exit_positions,
+            "exit_position": opened_door["position"],
             "player_position": p_pos,
             "available_directions": available_directions,
             "recent_fails": list(self.recent_fails),

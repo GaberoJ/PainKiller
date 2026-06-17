@@ -7,7 +7,6 @@ import os
 def generate_room(seed: int = None, difficulty: int = 1, room_id: int = 1) -> Tuple[Map, List[Mob], List[Item]]:
     if seed is None:
         seed = int(os.getenv("SEED", 42))
-    print(f"GENERATE ROOM WITH SEED: {seed}")
     random.seed(seed)
 
     width = 13
@@ -126,21 +125,22 @@ def generate_room(seed: int = None, difficulty: int = 1, room_id: int = 1) -> Tu
                     break
 
     items = []
-    for _ in range(100):
-        x = random.randint(1, width - 2)
-        y = random.randint(1, height - 2)
-        if not walls[y][x] and (x, y) not in occupied_positions:
-            item_type = random.choice(["health_potion", "sin_potion"])
-            if item_type == "health_potion":
-                value = 15 + difficulty * 5
-                name = "health_potion"
-            else:
-                value = 2 + difficulty
-                name = "sin_potion"
-            item_id = 1000 + room_id * 10 + random.randint(1, 1000)
-            item = Item(id=item_id, name=name, type=item_type, value=value, position=(x, y))
-            items.append(item)
-            break
+    if room_id != 3:
+        for _ in range(100):
+            x = random.randint(1, width - 2)
+            y = random.randint(1, height - 2)
+            if not walls[y][x] and (x, y) not in occupied_positions:
+                item_type = random.choice(["health_potion", "sin_potion"])
+                if item_type == "health_potion":
+                    value = 15 + difficulty * 5
+                    name = "health_potion"
+                else:
+                    value = 2 + difficulty
+                    name = "sin_potion"
+                item_id = 1000 + room_id * 10 + random.randint(1, 1000)
+                item = Item(id=item_id, name=name, type=item_type, value=value, position=(x, y))
+                items.append(item)
+                break
 
     return game_map, mobs, items
 
@@ -315,3 +315,21 @@ def get_skill_by_id(skill_id: int) -> Skill:
         ),
     }
     return skills.get(skill_id)
+
+
+def get_random_boss_skills(count: int = 2, exclude_ids: list = None, exclude_shop_ids: list = None) -> List[Skill]:
+    if exclude_ids is None:
+        exclude_ids = []
+    if exclude_shop_ids is None:
+        exclude_shop_ids = []
+
+    boss_skill_ids = [101, 102, 103, 104, 105, 106, 108]
+    available_ids = [sid for sid in boss_skill_ids if sid not in exclude_ids and sid not in exclude_shop_ids]
+    random.shuffle(available_ids)
+    selected_ids = available_ids[:count]
+    skills = []
+    for sid in selected_ids:
+        skill = get_skill_by_id(sid)
+        if skill:
+            skills.append(skill)
+    return skills

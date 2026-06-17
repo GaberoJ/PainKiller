@@ -10,6 +10,12 @@ from constants import *
 from menu import Menu, SkillChoiceScreen, play_cutscene
 import traceback
 import random
+import sys
+from pathlib import Path
+SRC_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SRC_DIR))
+from map_generator import get_random_boss_skills
+
 
 load_dotenv()
 
@@ -148,7 +154,27 @@ try:
                     skills = self.state.get("player", {}).get("skills", [])
                     skill = next((s for s in skills if s.get("id") == skill_id), None)
                     if skill:
-                        # Специальная обработка для "Божественного рывка" (id=105)
+                        if skill_id == 2:
+                            pos = self.state.get("player", {}).get("position")
+                            if isinstance(pos, dict):
+                                px, py = pos.get("x"), pos.get("y")
+                            else:
+                                px, py = pos
+
+                            if target_x > px:
+                                for i in range(3):
+                                    self.add_effect(px + i, py)
+                            elif target_x < px:
+                                for i in range(3):
+                                    self.add_effect(px - i, py)
+                            elif target_y > py:
+                                for i in range(3):
+                                    self.add_effect(px, py + i)
+                            elif target_y < py:
+                                for i in range(3):
+                                    self.add_effect(px, py - i)
+                            return
+
                         if skill_id == 105:
                             # Начальная позиция игрока (до действия)
                             pos = self.state.get("player", {}).get("position")
@@ -478,6 +504,32 @@ try:
                 self.resume_game()
             else:
                 self.start_new_game()
+
+        def check_boss_defeat(self, result: dict):
+            """Проверяем, не убили ли мы босса"""
+            if result.get("boss_defeated", False):
+                level = result.get("current_level", 1)
+                if level in [1, 2]:
+                    current_skill_ids = [s.get("id") for s in self.state.get("player", {}).get("skills", [])]
+                    shop_ids = [skill['id'] for skill in self.shop_skills] if self.shop_skills else []
+
+                    free_skills = get_random_boss_skills(
+                        count=2,
+                        exclude_ids=current_skill_ids,
+                        exclude_shop_ids=shop_ids
+                    )
+                    skills_for_choice = []
+                    for skill in free_skills:
+                        skills_for_choice.append({
+                            "id": skill.id,
+                            "name": skill.name,
+                            "description": skill.description,
+                            "fury_cost": skill.fury_cost,
+                            "price": 0,
+                            "icon": self.renderer.assets.get_sprite(f"skill_{skill.id}")
+                        })
+
+                    self.show_free_skill_choice(skills_for_choice)
                 
     if __name__ == "__main__":
         try:

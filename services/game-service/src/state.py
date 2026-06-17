@@ -237,7 +237,7 @@ class GameState:
         self.current_room: int = 1
 
     def add_skill(self, skill: Skill):
-        """Добавляет скилл игроку (если есть свободный слот и скилл ещё не изучен)"""
+        """Добавляет скилл игроку. Если скиллов 4, заменяет самый старый (FIFO)."""
         for s in self.player.skills:
             if s.id == skill.id:
                 return False
@@ -245,7 +245,10 @@ class GameState:
         if len(self.player.skills) < 4:
             self.player.skills.append(skill)
             return True
-        return False
+
+        removed_skill = self.player.skills.pop(0)
+        self.player.skills.append(skill)
+        return True
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -360,7 +363,10 @@ class GameState:
                     self.game_over = True
                     result["message"] = "You shattered the Statue! Victory!"
                 else:
+                    level_before = self.current_level
                     self.next_room()
+                    result["boss_defeated"] = True
+                    result["current_level"] = level_before
                     result["message"] = "You shattered the Statue! Descending to the next level..."
             else:
                 if len(self.mobs) == 1 and "statue" in [m.type for m in self.mobs.values()]:
@@ -533,6 +539,67 @@ class GameState:
 
         px, py = self.player.position
 
+        if skill.id == 2:
+            if target_x > px:
+                positions = []
+                for dx in range(3):
+                    x = px + dx
+                    y = py
+                    if 0 <= x < self.width and 0 <= y < self.height:
+                        positions.append((x, y))
+            elif target_x < px:
+                positions = []
+                for dx in range(3):
+                    x = px - dx
+                    y = py
+                    if 0 <= x < self.width and 0 <= y < self.height:
+                        positions.append((x, y))
+            elif target_y > py:
+                positions = []
+                for dy in range(3):
+                    x = px
+                    y = py + dy
+                    if 0 <= x < self.width and 0 <= y < self.height:
+                        positions.append((x, y))
+            elif target_y < py:
+                positions = []
+                for dy in range(3):
+                    x = px
+                    y = py - dy
+                    if 0 <= x < self.width and 0 <= y < self.height:
+                        positions.append((x, y))
+            else:
+                return {"error": "invalid target for Chain of Pain"}
+
+            has_target = any(self.get_mob_at(x, y) for x, y in positions)
+            if not has_target:
+                return {"error": "No enemies in line"}
+
+            if not self.player.spend_ap(1):
+                return {"error": "No action points left. End your turn."}
+            if not self.player.spend_fury(skill.fury_cost):
+                return {"error": f"not enough fury (need {skill.fury_cost})"}
+
+            affected_mobs = []
+            for x, y in positions:
+                mob = self.get_mob_at(x, y)
+                if mob:
+                    final_damage = CombatSystem.apply_damage_with_sin(skill.damage, self.player.sin, is_dealing=True)
+                    actual = mob.take_damage(final_damage)
+                    affected_mobs.append({"mob_id": mob.id, "damage": actual, "mob_hp": mob.hp})
+                    if mob.hp <= 0:
+                        self.remove_mob(mob.id)
+                        self.player.add_sin(1)
+                        self.player.add_fury(1)
+                        self.player.souls += 20
+
+            skill.current_cooldown = skill.cooldown
+            return {
+                "skill_id": skill_id,
+                "affected_mobs": affected_mobs,
+                "fury_spent": skill.fury_cost,
+                "message": f"Used {skill.name} on {len(affected_mobs)} enemies in line"
+            }
 
         if skill.id == 104:
             if not self.player.spend_ap(1):

@@ -4,7 +4,7 @@ import json
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Type
 from pydantic import BaseModel, ValidationError
-from src.game_action import GameAction, MobAction, get_mob_functions, get_player_functions
+from game_action import GameAction, MobAction, get_mob_functions, get_player_functions
 
 logger = logging.getLogger(__name__)
 

@@ -53,3 +53,6 @@ class GameClient:
     
     async def end_turn(self) -> Dict[str, Any]:
         return await self._post("/end_turn")
+    
+    async def reset_game(self) -> Dict[str, Any]:
+        return await self._post("/reset", data={})

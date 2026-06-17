@@ -19,6 +19,11 @@ class MCPHandler:
         params = request.get("params", {})
 
         if method == "initialize":
+            try:
+                logger.info("New session initialization detected. Resetting game state...")
+                await self.game_client.reset_game()  # Обнуляем игровой движок!
+            except Exception as e:
+                logger.error(f"Failed to reset game during initialization: {e}")
             result = self._handle_initialize()
         elif method == "tools/list":
             result = {"tools": get_tools(client_type)}

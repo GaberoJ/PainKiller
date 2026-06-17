@@ -64,10 +64,10 @@ def generate_room(seed: int = None, difficulty: int = 1, room_id: int = 1) -> Tu
             boss = Mob(
                 id=1,
                 type="architect",
-                hp=150,
-                max_hp=150,
+                hp=40,
+                max_hp=40,
                 position=(width - 3, middle),
-                attack_damage=20,
+                attack_damage=10,
                 ap=3,
                 max_ap=3
             )
@@ -75,10 +75,10 @@ def generate_room(seed: int = None, difficulty: int = 1, room_id: int = 1) -> Tu
             boss = Mob(
                 id=1,
                 type="harvester",
-                hp=60 + difficulty * 20,
-                max_hp=60 + difficulty * 20,
+                hp=40,
+                max_hp=40,
                 position=(width - 3, middle),
-                attack_damage=12 + difficulty * 2,
+                attack_damage=10 + difficulty * 2,
                 ap=2,
                 max_ap=2
             )
@@ -119,7 +119,7 @@ def generate_room(seed: int = None, difficulty: int = 1, room_id: int = 1) -> Tu
                         hp=test_hp,
                         max_hp=test_hp,
                         position=(x, y),
-                        attack_damage=4 + difficulty,
+                        attack_damage=2,
                         ai_type = ai_type
                     ))
                     break

@@ -288,7 +288,7 @@ try:
                 self.shop_skills = self.get_shop_skills()
                 if not self.cutscene_played:
                     self.cutscene_played = True
-                    # play_cutscene(self.renderer.screen, "services/game-service/src/ui/assets/cutscene.mp4")
+                    play_cutscene(self.renderer.screen, "assets/cutscene.mp4")
                 self.game_active = True
                 self.show_menu = False
                 self.skill_choice_screen = None

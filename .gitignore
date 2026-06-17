@@ -224,3 +224,6 @@ __marimo__/
 logs/
 tool_calls*.jsonl
 *.jsonl
+
+eval/results.json
+eval/results.md

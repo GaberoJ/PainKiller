@@ -16,7 +16,7 @@ class GameStats:
     victory: bool = False
     final_hp: int = 0
     final_sin: int = 0
-    final_turn: int = 0
+    rooms_cleared: int = 0
     tool_calls: int = 0
     errors: int = 0
 
@@ -35,6 +35,8 @@ class AgentLoop:
 
         self.max_steps = max_steps
         self.max_tokens = max_tokens
+
+        self.room_cleared = False
 
         self.stats = GameStats()
 
@@ -98,20 +100,17 @@ class AgentLoop:
         skills = []
         for s in player_state.get("skills", []):
             best_target = self.utils._get_skill_targets(p_pos, s, mobs, game_map)
-            skills.append({
-                "id": s.get("id"),
-                "fury_cost": s.get("fury_cost"),
-                "ready": s.get("current_cooldown", 0) == 0,
-                "best_target": best_target if best_target else f"No valid targets",
-            })
+            if (s.get("current_cooldown", 0) == 0) and (player_state.get("fury", 0) >= s.get("fury_cost", 0)):
+                skills.append({
+                    "id": s.get("id"),
+                    "best_target": best_target if best_target else f"No valid targets",
+                })
 
         observation = {
             "player": {
                 "hp": player_state.get("hp", 0),
                 "max_hp": player_state.get("max_hp", 0),
                 "armor": player_state.get("armor", 0),
-                "fury": player_state.get("fury", 0),
-                "max_fury": player_state.get("max_fury", 0),
                 "sin": player_state.get("sin", 0),
                 "position": p_pos,
             },
@@ -126,22 +125,27 @@ class AgentLoop:
     
     def next_room(self, player_state: dict, game_map: dict) -> dict:
         doors = game_map["map"]["doors"]
-        exit_positions = [door["position"] for door in doors]
+        right_door = next((d for d in doors if d.get("name") == 'right_door'), None)
+
+        if not right_door:
+            self.stats.victory = True
+            return {}
 
         p_pos = player_state.get("position", {"x": 0, "y": 0})
 
         available_directions = self._get_available_directions(player_state, game_map)
 
         state = {
-            "exit_positions": exit_positions,
+            "exit_position": right_door["position"],
             "player_position": p_pos,
             "available_directions": available_directions,
             "recent_fails": list(self.recent_fails),
         }
+        logger.info(state)
         return state
 
     def _build_state(self, player_state: dict, game_map: dict) -> dict:
-        if self.stats.victory:
+        if self.room_cleared:
             return self.next_room(player_state, game_map),
         return self.observe(player_state, game_map)
 
@@ -220,7 +224,7 @@ class AgentLoop:
         elif action_type == "skip_turn":
             hp = player_state.get("hp", 0)
             max_hp = player_state.get("max_hp", 0)
-            if self.stats.victory and hp == max_hp:
+            if self.room_cleared and hp == max_hp:
                 return False, "all enemies are defeated, move toward the exit"
 
         elif action_type in {"defend", "skip_turn", "end_turn"}:
@@ -331,13 +335,20 @@ class AgentLoop:
                 
                 mobs = game_map.get("mobs", [])
                 if not mobs:
-                    logger.info("All mobs defeated - the room is cleared!")
-                    self.stats.victory = True
+                    if not self.room_cleared:
+                        logger.info("All mobs defeated - room cleared!")
+                        self.room_cleared = True
+                        self.stats.rooms_cleared += 1
                 else:
-                    self.stats.victory = False
+                    self.room_cleared = False
 
                 llm_state = self._build_state(player_state, game_map)
                 tokens_used = 0
+
+                if self.stats.victory:
+                    logger.info("All rooms cleared - VICTORY!")
+                    break
+
                 try:
                     if player_state.get("ap") <= 0:
                         action = {"action": "end_turn"}
@@ -367,6 +378,9 @@ class AgentLoop:
 
                 try:
                     result = await self._execute_action(action)
+                    result_error = result.get("error", {})
+                    if result_error:
+                        self._update_memory(action, result_error)
                     
                     logger.info(
                         f"[STEP {self.stats.steps + 1}] "
@@ -398,8 +412,9 @@ class AgentLoop:
 
         logger.info(
             f"Game ended: Victory={self.stats.victory}, "
-            f"Steps={self.stats.steps}, Tokens={self.stats.tokens_used}, "
             f"Final HP={self.stats.final_hp}, Final Sin={self.stats.final_sin},"
+            f"Rooms cleared={self.stats.rooms_cleared},"
+            f"Steps={self.stats.steps}, Tokens={self.stats.tokens_used}, "
             f"Errors={self.stats.errors}"
         )
 
